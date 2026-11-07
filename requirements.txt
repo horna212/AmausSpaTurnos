@@ -1,0 +1,8 @@
+Django~=5.2.0
+djangorestframework
+psycopg[binary]
+argon2-cffi
+pytest
+pytest-django
+coverage
+locust
