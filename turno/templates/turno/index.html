@@ -1,0 +1,77 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amaus - Portal Móvil</title>
+    <!-- Tailwind CSS vía CDN -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- Metadatos y Manifiesto para PWA -->
+    <meta name="theme-color" content="#1e40af">
+    <link rel="manifest" href="{% static 'turno/manifest.json' %}">
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans antialiased">
+    <!-- Contenedor móvil primero (centrado en pantallas grandes) -->
+    <div class="max-w-md mx-auto bg-white min-h-screen shadow-lg flex flex-col">
+        
+        <!-- Cabecera -->
+        <header class="bg-blue-800 text-white p-4 shadow-md flex justify-between items-center">
+            <h1 class="text-xl font-bold">Amaus Turnos</h1>
+            <div class="text-sm">Bienvenido!</div>
+        </header>
+
+        <!-- Contenido Principal -->
+        <main class="flex-1 p-4">
+            <h2 class="text-lg font-semibold mb-4 border-b pb-2">Mis Próximos Turnos</h2>
+            
+            <!-- Tarjeta de Turno -->
+            <div class="bg-blue-50 border-l-4 border-blue-600 p-4 rounded shadow-sm mb-4">
+                <div class="flex justify-between items-center mb-2">
+                    <span class="font-bold text-blue-800">Mañana</span>
+                    <span class="text-sm bg-blue-200 text-blue-800 px-2 py-1 rounded">Apertura</span>
+                </div>
+                <p class="text-gray-600">08:00 hrs - 16:00 hrs</p>
+                <p class="text-sm text-gray-500 mt-1">Local: Mall Plaza</p>
+            </div>
+
+            <!-- Botón de Acción (Permuta) -->
+            <button class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow mt-6 transition duration-200">
+                Solicitar Permuta de Turno
+            </button>
+        </main>
+
+        <!-- Barra de Navegación Inferior -->
+        <nav class="bg-white border-t flex justify-around p-3 text-gray-500 text-sm">
+            <div class="text-blue-600 font-bold flex flex-col items-center">
+                <span>📅</span>
+                <span>Turnos</span>
+            </div>
+            <div class="flex flex-col items-center hover:text-blue-600 cursor-pointer">
+                <span>🔄</span>
+                <span>Solicitudes</span>
+            </div>
+            <div class="flex flex-col items-center hover:text-blue-600 cursor-pointer">
+                <span>👤</span>
+                <span>Perfil</span>
+            </div>
+        </nav>
+    </div>
+
+    <!-- Registro del Service Worker para el modo offline -->
+    <script>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', () => {
+          navigator.serviceWorker.register("{% static 'turno/sw.js' %}")
+            .then(registration => {
+              console.log('Service Worker registrado con éxito:', registration.scope);
+            })
+            .catch(error => {
+              console.log('Fallo al registrar el Service Worker:', error);
+            });
+        });
+      }
+    </script>
+</body>
+</html>

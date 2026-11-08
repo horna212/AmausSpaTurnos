@@ -1,8 +1,11 @@
 from rest_framework import status, views
 from rest_framework.response import Response
 from django.utils.dateparse import parse_datetime
+from django.shortcuts import render
 from .models import Empleado, TurnoCatalogo, AsignacionTurno
 from .services import MotorReglasDT
+
+
 
 class AsignarTurnoAPIView(views.APIView):
     def post(self, request):
@@ -45,3 +48,12 @@ class AsignarTurnoAPIView(views.APIView):
         except Exception as e:
             # Si el turno se traslapa con otro simultáneo, PostgreSQL lanza una excepción de Integridad
             return Response({"error": "Conflicto de horario", "detalle": "El trabajador ya tiene un turno asignado en ese rango horario."}, status=status.HTTP_409_CONFLICT)
+
+# renderidado interfaz principal de usuario
+def portal_movil(request):
+    return render(request, 'turno/index.html')
+
+# Renderizado FullCalendar para jefatura
+def panel_supervisor(request):
+    return render(request, 'turno/supervisor.html')
+

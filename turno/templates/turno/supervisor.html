@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amaus - Panel de Supervisor</title>
+    
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    
+    <!-- FullCalendar CSS y JS (Versión Estándar/MIT) -->
+    <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+
+    <script>
+      document.addEventListener('DOMContentLoaded', function() {
+        var calendarEl = document.getElementById('calendar');
+        var calendar = new FullCalendar.Calendar(calendarEl, {
+          initialView: 'timeGridWeek', // Vista semanal por defecto
+          locale: 'es',                // Idioma español
+          headerToolbar: {
+            left: 'prev,next today',
+            center: 'title',
+            right: 'dayGridMonth,timeGridWeek,listWeek'
+          },
+          editable: true,              // Permite arrastrar turnos (drag and drop)
+          selectable: true,
+          slotMinTime: '07:00:00',     // Oculta la madrugada para limpiar la vista
+          slotMaxTime: '24:00:00',
+          events: [
+            // Evento de prueba simulado
+            {
+              title: 'Operario: Juan Pérez (Apertura)',
+              start: '2026-11-09T08:00:00',
+              end: '2026-11-09T16:00:00',
+              backgroundColor: '#1e40af'
+            }
+          ],
+          // Evento que se dispara al soltar un turno arrastrado
+          eventDrop: function(info) {
+            alert(info.event.title + " fue movido al " + info.event.start.toLocaleString());
+            // Aquí luego conectaremos con la API de Josue mediante fetch()
+          }
+        });
+        calendar.render();
+      });
+    </script>
+</head>
+<body class="bg-gray-50 text-gray-800 font-sans antialiased">
+    
+    <!-- Barra de Navegación del Supervisor -->
+    <nav class="bg-blue-900 text-white p-4 shadow-md flex justify-between items-center">
+        <h1 class="text-2xl font-bold">Amaus - Dashboard Gerencial</h1>
+        <div class="flex gap-4">
+            <span class="bg-blue-700 px-3 py-1 rounded">Sucursal: Mall Plaza</span>
+            <span class="font-semibold">Supervisor</span>
+        </div>
+    </nav>
+
+    <!-- Contenedor Principal -->
+    <main class="container mx-auto p-4 mt-4 flex gap-4">
+        
+        <!-- Panel Lateral (Filtros y Alertas) -->
+        <aside class="w-1/4 bg-white p-4 rounded-lg shadow border">
+            <h2 class="font-bold border-b pb-2 mb-4">Control de Cobertura</h2>
+            <div class="bg-yellow-50 border-l-4 border-yellow-500 p-3 mb-4 text-sm">
+                <strong>Alerta:</strong> Faltan 2 operarios en cocina para el turno de almuerzo (13:00 hrs).
+            </div>
+            
+            <h3 class="font-semibold mt-6 mb-2">Arrastrar Nuevo Turno</h3>
+            <div class="bg-blue-100 text-blue-800 p-2 rounded mb-2 cursor-pointer text-center text-sm border border-blue-300">
+                Turno Apertura (08:00 - 16:00)
+            </div>
+            <div class="bg-indigo-100 text-indigo-800 p-2 rounded mb-2 cursor-pointer text-center text-sm border border-indigo-300">
+                Turno Cierre (15:00 - 23:00)
+            </div>
+        </aside>
+
+        <!-- Grilla del Calendario -->
+        <section class="w-3/4 bg-white p-4 rounded-lg shadow border">
+            <!-- Aquí FullCalendar inyecta la grilla -->
+            <div id="calendar"></div> 
+        </section>
+        
+    </main>
+
+</body>
+</html>
