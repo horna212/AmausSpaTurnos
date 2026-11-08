@@ -1,8 +1,10 @@
 from rest_framework import status, views
 from rest_framework.response import Response
 from django.utils.dateparse import parse_datetime
-from django.shortcuts import render
-from .models import Empleado, TurnoCatalogo, AsignacionTurno
+from django.shortcuts import render, redirect
+from django.contrib import messages
+
+from .models import *
 from .services import MotorReglasDT
 
 
@@ -57,3 +59,49 @@ def portal_movil(request):
 def panel_supervisor(request):
     return render(request, 'turno/supervisor.html')
 
+
+def panel_administrador(request):    
+    if request.method == 'POST':
+        action = request.POST.get('action')  # Detectar si el formulario es de creación o de edición 
+        
+        rut = request.POST.get('rut')
+        nombre = request.POST.get('nombre_completo')
+        sucursal = request.POST.get('sucursal')
+        cargo = request.POST.get('cargo_operativo')
+        jornada = request.POST.get('tipo_jornada')
+
+        if action == 'crear':
+            try:
+                Empleado.objects.create(
+                    rut=rut,
+                    nombre_completo=nombre,
+                    sucursal=sucursal,
+                    cargo_operativo=cargo,
+                    tipo_jornada=jornada,
+                    estado_activo=True
+                )
+                messages.success(request, f'Empleado {nombre} registrado exitosamente.')
+            except Exception as e:
+                messages.error(request, f'Error al registrar. Detalle: {str(e)}')
+
+        elif action == 'editar':
+            id_empleado = request.POST.get('id_empleado')
+            estado = request.POST.get('estado_activo') == 'True' 
+            
+            try:
+                emp = Empleado.objects.get(id_empleado=id_empleado)
+                emp.rut = rut
+                emp.nombre_completo = nombre
+                emp.sucursal = sucursal
+                emp.cargo_operativo = cargo
+                emp.tipo_jornada = jornada
+                emp.estado_activo = estado
+                emp.save()
+                messages.success(request, f'Datos de {nombre} actualizados correctamente.')
+            except Exception as e:
+                messages.error(request, f'Error al actualizar. Detalle: {str(e)}')
+                
+        return redirect('panel-administrador')
+
+    empleados = Empleado.objects.all().order_by('nombre_completo')
+    return render(request, 'turno/admin_dashboard.html', {'empleados': empleados})

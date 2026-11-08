@@ -1,0 +1,227 @@
+{% load static %}
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amaus - Panel de Administración</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        ::-webkit-scrollbar { width: 8px; height: 8px; }
+        ::-webkit-scrollbar-track { background: #f1f5f9; }
+        ::-webkit-scrollbar-thumb { background: #cbd5e1; border-radius: 4px; }
+        ::-webkit-scrollbar-thumb:hover { background: #94a3b8; }
+    </style>
+</head>
+<body class="bg-gray-100 font-sans antialiased flex h-screen overflow-hidden relative">
+    
+    <aside class="w-64 bg-gray-900 text-white flex flex-col shadow-lg z-10">
+        <div class="p-6 border-b border-gray-800">
+            <h1 class="text-2xl font-bold text-blue-400">Amaus Admin</h1>
+            <p class="text-xs text-gray-400 mt-1">Gestión del Sistema</p>
+        </div>
+        <nav class="flex-1 p-4 space-y-2">
+            <a href="#" class="block bg-gray-800 text-white px-4 py-2 rounded-lg font-medium">👥 Colaboradores</a>
+            <a href="#" class="block hover:bg-gray-800 text-gray-300 px-4 py-2 rounded-lg transition">📅 Catálogo de Turnos</a>
+            <a href="#" class="block hover:bg-gray-800 text-gray-300 px-4 py-2 rounded-lg transition">🔒 Historial de Auditoría</a>
+        </nav>
+        <div class="p-4 border-t border-gray-800">
+            <a href="{% url 'login' %}" class="block text-center text-red-400 hover:text-red-300 text-sm transition">Cerrar Sesión</a>
+        </div>
+    </aside>
+
+    <main class="flex-1 flex flex-col h-screen overflow-y-auto">
+        <header class="bg-white shadow-sm p-4 flex justify-between items-center px-8">
+            <h2 class="text-xl font-semibold text-gray-800">Directorio de Colaboradores</h2>
+            <button onclick="abrirModalCrear()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg shadow-sm font-medium transition duration-200">
+                + Nuevo Empleado
+            </button>
+        </header>
+        
+        <div class="p-8">
+            {% if messages %}
+                {% for message in messages %}
+                <div class="mb-4 p-4 rounded-lg text-sm {% if message.tags == 'success' %}bg-green-100 text-green-800 border-l-4 border-green-500{% else %}bg-red-100 text-red-800 border-l-4 border-red-500{% endif %}">
+                    {{ message }}
+                </div>
+                {% endfor %}
+            {% endif %}
+
+            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+                <table class="w-full text-left border-collapse">
+                    <thead>
+                        <tr class="bg-gray-50 border-b border-gray-200 text-sm text-gray-600">
+                            <th class="p-4 font-semibold">RUT</th>
+                            <th class="p-4 font-semibold">Nombre Completo</th>
+                            <th class="p-4 font-semibold">Sucursal</th>
+                            <th class="p-4 font-semibold">Jornada</th>
+                            <th class="p-4 font-semibold">Estado</th>
+                            <th class="p-4 font-semibold text-right">Acciones</th>
+                        </tr>
+                    </thead>
+                    <tbody class="text-sm text-gray-700 divide-y divide-gray-200">
+                        {% for empleado in empleados %}
+                        <tr class="hover:bg-gray-50 transition">
+                            <td class="p-4">{{ empleado.rut }}</td>
+                            <td class="p-4 font-medium">{{ empleado.nombre_completo }}</td>
+                            <td class="p-4">{{ empleado.sucursal }}</td>
+                            <td class="p-4"><span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-semibold">{{ empleado.get_tipo_jornada_display }}</span></td>
+                            <td class="p-4">
+                                {% if empleado.estado_activo %}
+                                <span class="text-green-600 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-green-500"></span> Activo</span>
+                                {% else %}
+                                <span class="text-red-600 flex items-center gap-2"><span class="w-2 h-2 rounded-full bg-red-500"></span> Inactivo</span>
+                                {% endif %}
+                            </td>
+                            <td class="p-4 text-right">
+                                <!-- Botón que envía los datos a JavaScript -->
+                                <button onclick="abrirModalEditar('{{ empleado.id_empleado }}', '{{ empleado.rut }}', '{{ empleado.nombre_completo }}', '{{ empleado.sucursal }}', '{{ empleado.cargo_operativo }}', '{{ empleado.tipo_jornada }}', '{{ empleado.estado_activo }}')" class="text-blue-600 hover:text-blue-800 hover:underline font-medium">Editar</button>
+                            </td>
+                        </tr>
+                        {% empty %}
+                        <tr><td colspan="6" class="p-8 text-center text-gray-500">No hay empleados registrados.</td></tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </main>
+
+    <!-- MODAL DE CREACIÓN -->
+    <div id="modalCrear" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center transition-opacity duration-200">
+        <div class="bg-white w-full max-w-lg rounded-xl shadow-2xl overflow-hidden transform scale-95 transition-transform duration-200" id="contentCrear">
+            <div class="bg-gray-50 px-6 py-4 border-b border-gray-200 flex justify-between items-center">
+                <h3 class="text-lg font-bold text-gray-800">Registrar Nuevo Empleado</h3>
+                <button onclick="cerrarModal('modalCrear', 'contentCrear')" class="text-gray-400 hover:text-gray-600 text-2xl font-bold">&times;</button>
+            </div>
+            
+            <form method="POST" action="{% url 'panel-administrador' %}" class="p-6">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="crear"> <!-- Clave para el views.py -->
+                
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">RUT</label>
+                        <input type="text" name="rut" required placeholder="Ej: 12345678-9" class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Nombre Completo</label>
+                        <input type="text" name="nombre_completo" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Sucursal</label>
+                        <input type="text" name="sucursal" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Cargo Operativo</label>
+                        <input type="text" name="cargo_operativo" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none">
+                    </div>
+                    <div class="col-span-2">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Tipo de Jornada</label>
+                        <select name="tipo_jornada" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm outline-none">
+                            <option value="FT">Full-Time (40 hrs)</option>
+                            <option value="PT30">Part-Time (30 hrs)</option>
+                            <option value="PT20">Part-Time (20 hrs)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex justify-end gap-3">
+                    <button type="button" onclick="cerrarModal('modalCrear', 'contentCrear')" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg font-medium">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium shadow">Guardar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- MODAL DE EDICIÓN -->
+    <div id="modalEditar" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center transition-opacity duration-200">
+        <div class="bg-white w-full max-w-lg rounded-xl shadow-2xl overflow-hidden transform scale-95 transition-transform duration-200" id="contentEditar">
+            <div class="bg-blue-50 px-6 py-4 border-b border-blue-200 flex justify-between items-center">
+                <h3 class="text-lg font-bold text-blue-900">Editar Empleado</h3>
+                <button onclick="cerrarModal('modalEditar', 'contentEditar')" class="text-blue-400 hover:text-blue-600 text-2xl font-bold">&times;</button>
+            </div>
+            
+            <form method="POST" action="{% url 'panel-administrador' %}" class="p-6">
+                {% csrf_token %}
+                <input type="hidden" name="action" value="editar">
+                <input type="hidden" name="id_empleado" id="edit_id"> <!-- ID oculto -->
+                
+                <div class="grid grid-cols-2 gap-4 mb-4">
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">RUT</label>
+                        <input type="text" name="rut" id="edit_rut" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm bg-gray-50" readonly>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Nombre Completo</label>
+                        <input type="text" name="nombre_completo" id="edit_nombre" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Sucursal</label>
+                        <input type="text" name="sucursal" id="edit_sucursal" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Cargo Operativo</label>
+                        <input type="text" name="cargo_operativo" id="edit_cargo" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Tipo de Jornada</label>
+                        <select name="tipo_jornada" id="edit_jornada" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                            <option value="FT">Full-Time (40 hrs)</option>
+                            <option value="PT30">Part-Time (30 hrs)</option>
+                            <option value="PT20">Part-Time (20 hrs)</option>
+                        </select>
+                    </div>
+                    <div class="col-span-2 sm:col-span-1">
+                        <label class="block text-sm font-medium text-gray-700 mb-1">Estado en Sistema</label>
+                        <select name="estado_activo" id="edit_estado" required class="w-full px-3 py-2 border border-gray-300 rounded-lg text-sm">
+                            <option value="True">Activo</option>
+                            <option value="False">Inactivo (Suspendido)</option>
+                        </select>
+                    </div>
+                </div>
+
+                <div class="mt-6 flex justify-end gap-3">
+                    <button type="button" onclick="cerrarModal('modalEditar', 'contentEditar')" class="px-4 py-2 bg-gray-200 text-gray-700 rounded-lg font-medium">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium shadow">Actualizar Datos</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <script>
+        // Funciones unificadas para manejar las animaciones
+        function abrirModalCrear() {
+            const m = document.getElementById('modalCrear');
+            const c = document.getElementById('contentCrear');
+            m.classList.remove('hidden');
+            setTimeout(() => { c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
+        }
+
+        function abrirModalEditar(id, rut, nombre, sucursal, cargo, jornada, estado) {
+            // Rellenar los campos del formulario con los datos de la fila
+            document.getElementById('edit_id').value = id;
+            document.getElementById('edit_rut').value = rut;
+            document.getElementById('edit_nombre').value = nombre;
+            document.getElementById('edit_sucursal').value = sucursal;
+            document.getElementById('edit_cargo').value = cargo;
+            document.getElementById('edit_jornada').value = jornada;
+            document.getElementById('edit_estado').value = estado; // 'True' o 'False'
+
+            // Mostrar el modal
+            const m = document.getElementById('modalEditar');
+            const c = document.getElementById('contentEditar');
+            m.classList.remove('hidden');
+            setTimeout(() => { c.classList.remove('scale-95'); c.classList.add('scale-100'); }, 10);
+        }
+
+        function cerrarModal(modalId, contentId) {
+            const m = document.getElementById(modalId);
+            const c = document.getElementById(contentId);
+            c.classList.remove('scale-100');
+            c.classList.add('scale-95');
+            setTimeout(() => { m.classList.add('hidden'); }, 200);
+        }
+    </script>
+</body>
+</html>
