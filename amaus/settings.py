@@ -126,3 +126,22 @@ STATIC_URL = 'static/'
 # https://docs.djangoproject.com/en/5.2/ref/settings/#default-auto-field
 
 DEFAULT_AUTO_FIELD = 'django.db.models.BigAutoField'
+
+
+
+# RNF-01: Algoritmo de hash seguro (Argon2id)
+PASSWORD_HASHERS = [
+    'django.contrib.auth.hashers.Argon2PasswordHasher',
+    'django.contrib.auth.hashers.BCryptSHA256PasswordHasher',
+
+]
+
+# RF-01: Las sesiones expiran por inactividad a los 30 minutos
+SESSION_COOKIE_AGE = 1800 # 30 minutos en segundos
+SESSION_EXPIRE_AT_BROWSER_CLOSE = True
+
+
+
+
+
+

@@ -1,4 +1,27 @@
+# Caché de Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+
+# Variables de entorno y secretos (CRÍTICO)
 .env
 venv/
+# Base de datos local (por precaución)
+db.sqlite3
+db.sqlite3-journal
 
+# Archivos multimedia y estáticos recolectados de Django
+/media/
+/staticfiles/
+/static_root/
 
+# Volúmenes de Docker (si mapeas la data de PostgreSQL a una carpeta local)
+postgres_data/
+pgdata/
+
+# Archivos del sistema y editores de código (como tu VS Code)
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

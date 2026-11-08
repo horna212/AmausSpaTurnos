@@ -2,6 +2,8 @@
 
 import django.contrib.postgres.constraints
 import django.contrib.postgres.fields.ranges
+from django.contrib.postgres.operations import BtreeGistExtension
+
 import django.db.models.deletion
 import uuid
 from django.db import migrations, models
@@ -15,6 +17,8 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        BtreeGistExtension(),
+        
         migrations.CreateModel(
             name='Empleado',
             fields=[
