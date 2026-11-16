@@ -1,25 +1,36 @@
-from django.db import models
-from django.contrib.postgres.fields import DateTimeRangeField
-from django.contrib.postgres.constraints import ExclusionConstraint
-from django.contrib.postgres.fields import RangeOperators
 import uuid
 
+from django.conf import settings
+from django.contrib.postgres.constraints import ExclusionConstraint
+from django.contrib.postgres.fields import DateTimeRangeField, RangeOperators
+from django.db import models
+
+
 class Empleado(models.Model):
-    # RF-02: Gestión de Ficha (Full-Time o Part-Time 20/30 hrs)
+    # RF-02: Gestión de ficha (Full-Time o Part-Time 20/30 hrs)
     TIPO_JORNADA = [
         ('FT', 'Full-Time (40 hrs)'),
         ('PT30', 'Part-Time (30 hrs)'),
-        ('PT20', 'Part-Time (20 hrs)')
+        ('PT20', 'Part-Time (20 hrs)'),
     ]
     id_empleado = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    # RF-01: cuenta de acceso del colaborador (el operario solo ve sus propios datos)
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                   null=True, blank=True, related_name='empleado')
     rut = models.CharField(max_length=12, unique=True)
     nombre_completo = models.CharField(max_length=100)
-    sucursal = models.CharField(max_length=100) # Requisito RF-02
-    cargo_operativo = models.CharField(max_length=100) # Requisito RF-02
+    sucursal = models.CharField(max_length=100, default='S/N')
+    cargo_operativo = models.CharField(max_length=100, default='S/N')
     tipo_jornada = models.CharField(max_length=4, choices=TIPO_JORNADA, default='FT')
     estado_activo = models.BooleanField(default=True)
-    sucursal = models.CharField(max_length=100, default='S/N')        
-    cargo_operativo = models.CharField(max_length=100, default='S/N') 
+
+    class Meta:
+        ordering = ['nombre_completo']
+        indexes = [models.Index(fields=['sucursal', 'cargo_operativo'])]
+
+    def __str__(self):
+        return f'{self.nombre_completo} ({self.rut})'
+
 
 class TurnoCatalogo(models.Model):
     id_turno = models.AutoField(primary_key=True)
@@ -27,43 +38,79 @@ class TurnoCatalogo(models.Model):
     hora_inicio = models.TimeField()
     hora_fin = models.TimeField()
 
+    class Meta:
+        ordering = ['hora_inicio']
+
+    def __str__(self):
+        return f'{self.codigo_turno} ({self.hora_inicio:%H:%M}-{self.hora_fin:%H:%M})'
+
+
+class ReglaNormativa(models.Model):
+    """RNF-10: los topes legales y de la empresa se leen desde esta tabla,
+    de modo que un cambio de ley (p. ej. 42 -> 40 horas en 2028) no requiere tocar el código."""
+    codigo = models.CharField(max_length=40, unique=True)
+    descripcion = models.CharField(max_length=200)
+    valor = models.DecimalField(max_digits=6, decimal_places=2)
+    fuente = models.CharField(max_length=200, blank=True)
+
+    class Meta:
+        verbose_name = 'Regla normativa'
+        verbose_name_plural = 'Reglas normativas'
+
+    def __str__(self):
+        return f'{self.codigo} = {self.valor}'
+
+
 class AsignacionTurno(models.Model):
     id_asignacion = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
-    empleado = models.ForeignKey(Empleado, on_delete=models.PROTECT)
+    empleado = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name='asignaciones')
     turno = models.ForeignKey(TurnoCatalogo, on_delete=models.PROTECT)
     fecha_ejecucion = models.DateField()
-    rango_efectivo = DateTimeRangeField() 
-    publicado = models.BooleanField(default=False) # RF-07: Publicación y bloqueo de cuadrantes
-    
+    rango_efectivo = DateTimeRangeField()
+    publicado = models.BooleanField(default=False)  # RF-07: publicación de la malla
+
     class Meta:
         db_table = 'asignacion_turno'
+        indexes = [models.Index(fields=['fecha_ejecucion'])]
         constraints = [
             ExclusionConstraint(
                 name='evitar_traslape_turnos',
                 expressions=[
-                    ('empleado', '='),
-                    ('rango_efectivo', RangeOperators.OVERLAPS), # RNF-05: Exclusión horaria
+                    ('empleado', RangeOperators.EQUAL),
+                    ('rango_efectivo', RangeOperators.OVERLAPS),  # RNF-05: exclusión horaria
                 ],
             )
         ]
 
-# RF-09, RF-10 y RF-12: Flujo Bidireccional de Permutas y Jefatura
+    def __str__(self):
+        return f'{self.empleado.nombre_completo} - {self.fecha_ejecucion}'
+
+
+# RF-09, RF-10 y RF-12: flujo bidireccional de permutas y jefatura
 class SolicitudPermuta(models.Model):
     ESTADOS = [
-        ('PENDIENTE_PAR', 'Pendiente de Respuesta por Par'), # RF-09
-        ('PENDIENTE_JEFATURA', 'Pendiente de Jefatura'),     # RF-10
+        ('PENDIENTE_PAR', 'Pendiente de respuesta del compañero'),
+        ('PENDIENTE_JEFATURA', 'Pendiente de jefatura'),
         ('APROBADA', 'Aprobada'),
         ('RECHAZADA', 'Rechazada'),
-        ('CANCELADA', 'Cancelada')
+        ('CANCELADA', 'Cancelada'),
     ]
     id_solicitud = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
     emisor = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name='permutas_emitidas')
     receptor = models.ForeignKey(Empleado, on_delete=models.PROTECT, related_name='permutas_recibidas')
-    turno_original = models.ForeignKey(AsignacionTurno, on_delete=models.PROTECT)
+    turno_original = models.ForeignKey(AsignacionTurno, on_delete=models.PROTECT, related_name='permutas')
     estado = models.CharField(max_length=20, choices=ESTADOS, default='PENDIENTE_PAR')
-    motivo_rechazo_jefatura = models.TextField(blank=True, null=True) # RF-12: Motivo obligatorio
+    motivo_rechazo_jefatura = models.TextField(blank=True, null=True)  # RF-12: motivo obligatorio
+    fecha_creacion = models.DateTimeField(auto_now_add=True, null=True)
+    fecha_resolucion = models.DateTimeField(null=True, blank=True)
+    resuelto_por = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.SET_NULL,
+                                     null=True, blank=True, related_name='+')
 
-# RNF-09: Trazabilidad y Registro de Auditoría Inmutable
+    class Meta:
+        ordering = ['-fecha_creacion']
+
+
+# RNF-09: trazabilidad y registro de auditoría inmutable
 class BitacoraAuditoria(models.Model):
     id_auditoria = models.AutoField(primary_key=True)
     id_usuario = models.CharField(max_length=100)
@@ -71,3 +118,13 @@ class BitacoraAuditoria(models.Model):
     accion_realizada = models.CharField(max_length=100)
     valor_anterior = models.JSONField(null=True, blank=True)
     valor_nuevo = models.JSONField(null=True, blank=True)
+
+    class Meta:
+        ordering = ['-marca_temporal_utc']
+
+
+# RF-01: bloqueo de 15 minutos tras 3 intentos fallidos
+class IntentoAcceso(models.Model):
+    usuario = models.CharField(max_length=150, unique=True)
+    intentos_fallidos = models.PositiveSmallIntegerField(default=0)
+    bloqueado_hasta = models.DateTimeField(null=True, blank=True)

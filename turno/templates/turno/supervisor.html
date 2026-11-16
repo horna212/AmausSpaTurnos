@@ -4,84 +4,173 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Amaus - Panel de Supervisor</title>
-    
-    <!-- Tailwind CSS -->
     <script src="https://cdn.tailwindcss.com"></script>
-    
-    <!-- FullCalendar CSS y JS (Versión Estándar/MIT) -->
+    <!-- FullCalendar, edición estándar (licencia MIT) -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
-
-    <script>
-      document.addEventListener('DOMContentLoaded', function() {
-        var calendarEl = document.getElementById('calendar');
-        var calendar = new FullCalendar.Calendar(calendarEl, {
-          initialView: 'timeGridWeek', // Vista semanal por defecto
-          locale: 'es',                // Idioma español
-          headerToolbar: {
-            left: 'prev,next today',
-            center: 'title',
-            right: 'dayGridMonth,timeGridWeek,listWeek'
-          },
-          editable: true,              // Permite arrastrar turnos (drag and drop)
-          selectable: true,
-          slotMinTime: '07:00:00',     // Oculta la madrugada para limpiar la vista
-          slotMaxTime: '24:00:00',
-          events: [
-            // Evento de prueba simulado
-            {
-              title: 'Operario: Juan Pérez (Apertura)',
-              start: '2026-11-09T08:00:00',
-              end: '2026-11-09T16:00:00',
-              backgroundColor: '#1e40af'
-            }
-          ],
-          // Evento que se dispara al soltar un turno arrastrado
-          eventDrop: function(info) {
-            alert(info.event.title + " fue movido al " + info.event.start.toLocaleString());
-            // Aquí luego conectaremos con la API de Josue mediante fetch()
-          }
-        });
-        calendar.render();
-      });
-    </script>
 </head>
 <body class="bg-gray-50 text-gray-800 font-sans antialiased">
-    
-    <!-- Barra de Navegación del Supervisor -->
-    <nav class="bg-blue-900 text-white p-4 shadow-md flex justify-between items-center">
-        <h1 class="text-2xl font-bold">Amaus - Dashboard Gerencial</h1>
-        <div class="flex gap-4">
-            <span class="bg-blue-700 px-3 py-1 rounded">Sucursal: Mall Plaza</span>
-            <span class="font-semibold">Supervisor</span>
+<nav class="bg-blue-900 text-white p-4 shadow-md flex justify-between items-center">
+    <h1 class="text-2xl font-bold">Amaus - Planificación de Turnos</h1>
+    <div class="flex gap-3 items-center text-sm">
+        <form method="get">
+            <select name="sucursal" onchange="this.form.submit()" class="text-gray-800 rounded px-2 py-1">
+                {% for s in sucursales %}<option value="{{ s }}" {% if s == sucursal %}selected{% endif %}>{{ s }}</option>{% endfor %}
+            </select>
+        </form>
+        <span class="font-semibold">{{ request.user.get_full_name|default:request.user.username }}</span>
+        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="bg-blue-700 px-3 py-1 rounded">Salir</button></form>
+    </div>
+</nav>
+
+<main class="mx-auto p-4 flex gap-4">
+    <aside class="w-1/4 space-y-4">
+        <div class="bg-white p-4 rounded-lg shadow border">
+            <h2 class="font-bold border-b pb-2 mb-3">Control de cobertura (RF-06)</h2>
+            <div id="cobertura" class="space-y-1 text-sm text-gray-500">Cargando…</div>
         </div>
-    </nav>
 
-    <!-- Contenedor Principal -->
-    <main class="container mx-auto p-4 mt-4 flex gap-4">
-        
-        <!-- Panel Lateral (Filtros y Alertas) -->
-        <aside class="w-1/4 bg-white p-4 rounded-lg shadow border">
-            <h2 class="font-bold border-b pb-2 mb-4">Control de Cobertura</h2>
-            <div class="bg-yellow-50 border-l-4 border-yellow-500 p-3 mb-4 text-sm">
-                <strong>Alerta:</strong> Faltan 2 operarios en cocina para el turno de almuerzo (13:00 hrs).
-            </div>
-            
-            <h3 class="font-semibold mt-6 mb-2">Arrastrar Nuevo Turno</h3>
-            <div class="bg-blue-100 text-blue-800 p-2 rounded mb-2 cursor-pointer text-center text-sm border border-blue-300">
-                Turno Apertura (08:00 - 16:00)
-            </div>
-            <div class="bg-indigo-100 text-indigo-800 p-2 rounded mb-2 cursor-pointer text-center text-sm border border-indigo-300">
-                Turno Cierre (15:00 - 23:00)
-            </div>
-        </aside>
+        <div class="bg-white p-4 rounded-lg shadow border text-sm space-y-2">
+            <h2 class="font-bold border-b pb-2 mb-1">Acciones</h2>
+            <p class="text-gray-500">Seleccione un rango en la grilla para asignar un turno. Arrastre un turno para moverlo o estirarlo; haga clic en él para eliminarlo.</p>
+            <button id="btnPublicar" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2 rounded">Publicar semana visible (RF-07)</button>
+            <a id="btnCsv" href="#" class="block text-center w-full bg-gray-100 hover:bg-gray-200 py-2 rounded border">Exportar semana a CSV (RF-13)</a>
+        </div>
 
-        <!-- Grilla del Calendario -->
-        <section class="w-3/4 bg-white p-4 rounded-lg shadow border">
-            <!-- Aquí FullCalendar inyecta la grilla -->
-            <div id="calendar"></div> 
-        </section>
-        
-    </main>
+        <div class="bg-white p-4 rounded-lg shadow border text-sm">
+            <h2 class="font-bold border-b pb-2 mb-3">Permutas por aprobar (RF-12)</h2>
+            {% for m in messages %}<div class="mb-2 p-2 rounded {% if m.tags == 'error' %}bg-red-100 text-red-800{% else %}bg-green-100 text-green-800{% endif %}">{{ m }}</div>{% endfor %}
+            {% for p in pendientes %}
+            <div class="border rounded p-2 mb-3">
+                <p><strong>{{ p.emisor.nombre_completo }}</strong> → <strong>{{ p.receptor.nombre_completo }}</strong></p>
+                <p class="text-gray-500">{{ p.turno_original.turno.codigo_turno }} · {{ p.turno_original.rango_efectivo.lower|date:"D d/m H:i" }}</p>
+                <form method="post" action="{% url 'resolver-permuta' p.pk %}" class="mt-2 space-y-1">{% csrf_token %}
+                    <input name="motivo" placeholder="Motivo (obligatorio si rechaza)" class="w-full border rounded px-2 py-1">
+                    <div class="flex gap-2">
+                        <button name="aprobar" value="1" class="flex-1 bg-green-600 text-white rounded py-1">Aprobar</button>
+                        <button name="aprobar" value="0" class="flex-1 bg-red-600 text-white rounded py-1">Rechazar</button>
+                    </div>
+                </form>
+            </div>
+            {% empty %}<p class="text-gray-500">No hay solicitudes pendientes.</p>{% endfor %}
+        </div>
+    </aside>
 
+    <section class="w-3/4 bg-white p-4 rounded-lg shadow border">
+        <div id="aviso" class="hidden mb-3 p-3 rounded text-sm"></div>
+        <div id="calendar"></div>
+    </section>
+</main>
+
+<!-- Modal para asignar un turno -->
+<div id="modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6">
+        <h3 class="text-lg font-bold mb-4">Asignar turno</h3>
+        <p id="modalRango" class="text-sm text-gray-500 mb-3"></p>
+        <label class="block text-sm mb-3">Colaborador
+            <select id="selEmpleado" class="w-full border rounded p-2 mt-1">
+                {% for e in empleados %}<option value="{{ e.pk }}">{{ e.nombre_completo }} — {{ e.cargo_operativo }} ({{ e.get_tipo_jornada_display }})</option>{% endfor %}
+            </select></label>
+        <label class="block text-sm mb-4">Turno del catálogo
+            <select id="selTurno" class="w-full border rounded p-2 mt-1">
+                <option value="">Usar el rango seleccionado en la grilla</option>
+                {% for t in catalogo %}<option value="{{ t.pk }}">{{ t.codigo_turno }} ({{ t.hora_inicio|time:"H:i" }}–{{ t.hora_fin|time:"H:i" }})</option>{% endfor %}
+            </select></label>
+        <div class="flex justify-end gap-2">
+            <button id="btnCancelar" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
+            <button id="btnGuardar" class="px-4 py-2 bg-blue-600 text-white rounded">Asignar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+const SUCURSAL = "{{ sucursal|escapejs }}";
+const CATALOGO_DEFECTO = "{{ catalogo.0.pk|default:'' }}";
+function csrf() { return document.cookie.split('; ').find(c => c.startsWith('csrftoken='))?.split('=')[1] || ''; }
+async function api(url, method, body) {
+    const r = await fetch(url, {method, headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
+                                body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin'});
+    let data = {}; try { data = await r.json(); } catch (e) {}
+    return {ok: r.ok, status: r.status, data};
+}
+function aviso(texto, tipo) {
+    const el = document.getElementById('aviso');
+    el.className = 'mb-3 p-3 rounded text-sm ' + (tipo === 'ok' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800');
+    el.textContent = texto; el.classList.remove('hidden');
+    clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), 7000);
+}
+function local(d) { // fecha local sin zona -> "YYYY-MM-DDTHH:MM:SS"
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+}
+function fecha(d) { return local(d).slice(0, 10); }
+
+let seleccion = null, calendar;
+document.addEventListener('DOMContentLoaded', () => {
+    calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+        initialView: 'timeGridWeek', locale: 'es', firstDay: 1, height: 'auto', nowIndicator: true,
+        headerToolbar: {left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listWeek'},
+        slotMinTime: '06:00:00', slotMaxTime: '24:00:00', editable: true, selectable: true, selectMirror: true,
+        events: {url: '/api/turnos/', extraParams: {sucursal: SUCURSAL},
+                 failure: () => aviso('No se pudieron cargar los turnos.', 'error')},
+        eventDidMount: info => { if (info.event.extendedProps.publicado) info.el.title = 'Publicado'; },
+        datesSet: cargarCobertura,
+        select: info => {
+            seleccion = info;
+            document.getElementById('modalRango').textContent =
+                info.start.toLocaleString('es-CL') + ' → ' + info.end.toLocaleString('es-CL');
+            document.getElementById('selTurno').value = info.allDay ? CATALOGO_DEFECTO : '';
+            const m = document.getElementById('modal'); m.classList.remove('hidden'); m.classList.add('flex');
+        },
+        eventDrop: guardarCambio, eventResize: guardarCambio,
+        eventClick: async info => {
+            if (!confirm('¿Eliminar el turno de ' + info.event.title + '?')) return;
+            const r = await api(`/api/turnos/${info.event.id}/`, 'DELETE');
+            if (r.ok) { info.event.remove(); aviso('Turno eliminado.', 'ok'); cargarCobertura(); }
+            else aviso(r.data.detalle || r.data.error || 'No se pudo eliminar.', 'error');
+        },
+    });
+    calendar.render();
+
+    document.getElementById('btnCancelar').onclick = cerrarModal;
+    document.getElementById('btnGuardar').onclick = async () => {
+        const turno = document.getElementById('selTurno').value;
+        const body = {empleado_id: document.getElementById('selEmpleado').value, turno_id: turno || CATALOGO_DEFECTO};
+        if (turno) body.fecha_ejecucion = fecha(seleccion.start);
+        else { body.inicio = local(seleccion.start); body.fin = local(seleccion.end); }
+        const r = await api('/api/turnos/', 'POST', body);
+        cerrarModal();
+        if (r.ok) { calendar.refetchEvents(); cargarCobertura(); aviso('Turno asignado.', 'ok'); }
+        else aviso(`${r.data.error || 'Error'}: ${r.data.detalle || ''}`, 'error');
+    };
+    document.getElementById('btnPublicar').onclick = async () => {
+        const v = calendar.view, fin = new Date(v.activeEnd.getTime() - 1);
+        const r = await api('/api/publicar/', 'POST', {desde: fecha(v.activeStart), hasta: fecha(fin), sucursal: SUCURSAL});
+        if (r.ok) { aviso(r.data.mensaje, 'ok'); calendar.refetchEvents(); } else aviso(r.data.error || 'Error', 'error');
+    };
+});
+
+function cerrarModal() { const m = document.getElementById('modal'); m.classList.add('hidden'); m.classList.remove('flex'); calendar.unselect(); }
+
+async function guardarCambio(info) {
+    const r = await api(`/api/turnos/${info.event.id}/`, 'PATCH', {inicio: local(info.event.start), fin: local(info.event.end)});
+    if (r.ok) { aviso('Turno actualizado.', 'ok'); cargarCobertura(); }
+    else { info.revert(); aviso(`${r.data.error || 'Error'}: ${r.data.detalle || ''}`, 'error'); }
+}
+
+async function cargarCobertura() {
+    if (!calendar) return;
+    const v = calendar.view, fin = new Date(v.activeEnd.getTime() - 1);
+    const desde = fecha(v.activeStart), hasta = fecha(fin);
+    document.getElementById('btnCsv').href = `/reportes/turnos.csv?desde=${desde}&hasta=${hasta}&sucursal=${encodeURIComponent(SUCURSAL)}`;
+    const r = await api(`/api/cobertura/?desde=${desde}&hasta=${hasta}&sucursal=${encodeURIComponent(SUCURSAL)}`, 'GET');
+    const el = document.getElementById('cobertura');
+    if (!r.ok) { el.textContent = 'No disponible.'; return; }
+    el.innerHTML = r.data.slice(0, 7).map(d => {
+        const ok = d.estado === 'Completo';
+        const dia = new Date(d.fecha + 'T12:00:00').toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit'});
+        return `<div class="flex justify-between ${ok ? 'text-green-700' : 'text-red-700 font-semibold'}"><span>${dia}</span><span>${d.asignados}/${d.minimo} · ${d.estado}</span></div>`;
+    }).join('');
+}
+</script>
 </body>
 </html>

@@ -1,7 +1,8 @@
 {
   "name": "Amaus Turnos",
   "short_name": "Amaus",
-  "start_url": "/",
+  "start_url": "/portal/",
+  "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
   "theme_color": "#1e40af",

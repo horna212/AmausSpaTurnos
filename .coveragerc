@@ -1,0 +1,6 @@
+[run]
+source = turno
+omit =
+    turno/migrations/*
+    turno/pruebas/*
+    turno/management/*
