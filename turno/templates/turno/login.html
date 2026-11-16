@@ -10,52 +10,43 @@
     <link rel="manifest" href="{% static 'turno/manifest.json' %}">
 </head>
 <body class="bg-gray-100 font-sans antialiased flex items-center justify-center min-h-screen p-4">
-    
     <div class="max-w-md w-full bg-white rounded-xl shadow-lg overflow-hidden">
-        <!-- Encabezado azul -->
         <div class="bg-blue-800 p-6 text-center">
             <h1 class="text-2xl font-bold text-white">Amaus Turnos</h1>
             <p class="text-blue-200 text-sm mt-1">Gestión de Personal</p>
         </div>
-
-        <!-- Formulario -->
         <div class="p-8">
             <h2 class="text-xl font-semibold text-gray-700 text-center mb-6">Iniciar Sesión</h2>
-
             <form method="POST" action="{% url 'login' %}">
                 {% csrf_token %}
-                
-                <!-- Mostrar errores si las credenciales son incorrectas -->
-                {% if form.errors %}
+                {% if bloqueado %}
+                <div class="bg-red-50 border-l-4 border-red-600 p-4 mb-6 rounded">
+                    <p class="text-red-800 text-sm font-semibold">Cuenta bloqueada temporalmente.</p>
+                    <p class="text-red-700 text-sm">Se registraron 3 intentos fallidos. Intente nuevamente en {{ minutos }} minuto{{ minutos|pluralize }}.</p>
+                </div>
+                {% elif form.errors %}
                 <div class="bg-red-50 border-l-4 border-red-500 p-4 mb-6 rounded">
-                    <p class="text-red-700 text-sm">Usuario o contraseña incorrectos. Por favor, inténtalo de nuevo.</p>
+                    <p class="text-red-700 text-sm">Usuario o contraseña incorrectos.{% if restantes %} Le quedan {{ restantes }} intento{{ restantes|pluralize }} antes del bloqueo.{% endif %}</p>
                 </div>
                 {% endif %}
-
-                <!-- Campo Usuario -->
+                <input type="hidden" name="next" value="{{ next }}">
                 <div class="mb-5">
                     <label for="id_username" class="block text-sm font-medium text-gray-700 mb-1">RUT o Usuario</label>
-                    <input type="text" name="username" id="id_username" required
-                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition-colors"
-                        placeholder="Ingresa tu usuario">
+                    <input type="text" name="username" id="id_username" required autocomplete="username"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
+                        placeholder="Ej: 12345678-9">
                 </div>
-
-                <!-- Campo Contraseña -->
                 <div class="mb-6">
                     <label for="id_password" class="block text-sm font-medium text-gray-700 mb-1">Contraseña</label>
-                    <input type="password" name="password" id="id_password" required
-                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500 transition-colors"
+                    <input type="password" name="password" id="id_password" required autocomplete="current-password"
+                        class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-blue-500 focus:border-blue-500"
                         placeholder="••••••••">
                 </div>
-
-                <!-- Botón Submit -->
-                <button type="submit" 
-                    class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow transition duration-200">
-                    Ingresar al Portal
+                <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow transition duration-200">
+                    Ingresar
                 </button>
             </form>
         </div>
     </div>
-
 </body>
 </html>

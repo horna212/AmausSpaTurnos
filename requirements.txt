@@ -2,7 +2,9 @@ Django~=5.2.0
 djangorestframework
 psycopg[binary]
 argon2-cffi
+gunicorn
 pytest
 pytest-django
+pytest-cov
 coverage
 locust
