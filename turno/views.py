@@ -101,13 +101,15 @@ def portal_movil(request):
 @rol_requerido('Operario')
 def solicitar_permuta(request):
     if request.method == 'POST':
-        action = request.POST.get('action') 
-        
-        rut = request.POST.get('rut')
-        nombre = request.POST.get('nombre_completo')
-        sucursal = request.POST.get('sucursal')
-        cargo = request.POST.get('cargo_operativo')
-        jornada = request.POST.get('tipo_jornada')
+        emp = request.user.empleado
+        try:
+            a = get_object_or_404(AsignacionTurno, pk=request.POST.get('asignacion'))
+            receptor = get_object_or_404(Empleado, pk=request.POST.get('receptor'))
+            S.crear_permuta(request.user, emp, a, receptor)
+            messages.success(request, f'Solicitud enviada a {receptor.nombre_completo}.')
+        except S.ErrorNegocio as e:
+            messages.error(request, e.mensaje)
+    return redirect('/portal/?tab=solicitudes')
 
 
 @rol_requerido('Operario')
