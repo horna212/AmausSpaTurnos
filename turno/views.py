@@ -62,7 +62,7 @@ def panel_supervisor(request):
 
 def panel_administrador(request):    
     if request.method == 'POST':
-        action = request.POST.get('action')  # Detectar si el formulario es de creación o de edición 
+        action = request.POST.get('action') 
         
         rut = request.POST.get('rut')
         nombre = request.POST.get('nombre_completo')
