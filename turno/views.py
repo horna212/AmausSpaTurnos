@@ -1,66 +1,105 @@
-from rest_framework import status, views
-from rest_framework.response import Response
-from django.utils.dateparse import parse_datetime
-from django.shortcuts import render, redirect
+import csv
+from datetime import date, datetime, timedelta
+
 from django.contrib import messages
+from django.contrib.auth import views as auth_views
+from django.contrib.auth.decorators import login_required
+from django.contrib.auth.models import Group, User
+from django.db import transaction
+from django.http import HttpResponse
+from django.shortcuts import get_object_or_404, redirect, render
+from django.utils import timezone
+from django.utils.dateparse import parse_date
 
-from .models import *
-from .services import MotorReglasDT
+from .models import (AsignacionTurno, BitacoraAuditoria, Empleado, IntentoAcceso, ReglaNormativa,
+                     SolicitudPermuta, TurnoCatalogo)
+from .permisos import destino_por_rol, rol_requerido, tiene_rol
+from . import services as S
+
+MAX_INTENTOS = 3
+MINUTOS_BLOQUEO = 15
 
 
+# ----------------------------------------------------------------------------- acceso (RF-01)
+class LoginConBloqueo(auth_views.LoginView):
+    """Bloquea la cuenta 15 minutos tras 3 intentos fallidos y redirige según el rol."""
+    template_name = 'turno/login.html'
+    redirect_authenticated_user = True
 
-class AsignarTurnoAPIView(views.APIView):
-    def post(self, request):
-        empleado_id = request.data.get('empleado_id')
-        turno_id = request.data.get('turno_id')
-        fecha = request.data.get('fecha_ejecucion')
-        inicio_str = request.data.get('inicio') # Espera formato: YYYY-MM-DD HH:MM:SS
-        fin_str = request.data.get('fin') # Espera formato: YYYY-MM-DD HH:MM:SS
-        
-        try:
-            empleado = Empleado.objects.get(pk=empleado_id)
-            turno = TurnoCatalogo.objects.get(pk=turno_id)
-            
-            # Convertimos los textos a objetos datetime
-            inicio = parse_datetime(inicio_str)
-            fin = parse_datetime(fin_str)
-            
-            # Usamos una tupla estándar de Python en lugar de DateTimeTZRange
-            rango_solicitado = (inicio, fin)
-            
-        except Exception:
-            return Response({"error": "Datos incompletos o empleado/turno no encontrado"}, status=status.HTTP_400_BAD_REQUEST)
+    def post(self, request, *args, **kwargs):
+        nombre = (request.POST.get('username') or '').strip().lower()
+        reg, _ = IntentoAcceso.objects.get_or_create(usuario=nombre)
+        if reg.bloqueado_hasta and reg.bloqueado_hasta > timezone.now():
+            minutos = int((reg.bloqueado_hasta - timezone.now()).total_seconds() // 60) + 1
+            form = self.get_form()
+            return self.render_to_response(self.get_context_data(
+                form=form, bloqueado=True, minutos=minutos))
+        return super().post(request, *args, **kwargs)
 
-        # 1. Validar la regla de negocio (Capa lógica)
-        es_valido, mensaje = MotorReglasDT.validar_descanso_12_horas(empleado, rango_solicitado)
-        
-        if not es_valido:
-            return Response({"error": "Bloqueo Normativo DT", "detalle": mensaje}, status=status.HTTP_403_FORBIDDEN)
-            
-        # 2. Persistencia transaccional (Capa de datos)
-        try:
-            nueva_asignacion = AsignacionTurno.objects.create(
-                empleado=empleado,
-                turno=turno,
-                fecha_ejecucion=fecha,
-                rango_efectivo=rango_solicitado
-            )
-            return Response({"mensaje": "Turno asignado exitosamente", "id": nueva_asignacion.id_asignacion}, status=status.HTTP_201_CREATED)
-        
-        except Exception as e:
-            # Si el turno se traslapa con otro simultáneo, PostgreSQL lanza una excepción de Integridad
-            return Response({"error": "Conflicto de horario", "detalle": "El trabajador ya tiene un turno asignado en ese rango horario."}, status=status.HTTP_409_CONFLICT)
+    def form_invalid(self, form):
+        nombre = (self.request.POST.get('username') or '').strip().lower()
+        reg, _ = IntentoAcceso.objects.get_or_create(usuario=nombre)
+        reg.intentos_fallidos += 1
+        bloqueado = False
+        if reg.intentos_fallidos >= MAX_INTENTOS:
+            reg.bloqueado_hasta = timezone.now() + timedelta(minutes=MINUTOS_BLOQUEO)
+            reg.intentos_fallidos = 0
+            bloqueado = True
+            S.registrar(nombre, 'BLOQUEO_CUENTA', None, {'minutos': MINUTOS_BLOQUEO})
+        reg.save()
+        return self.render_to_response(self.get_context_data(
+            form=form, bloqueado=bloqueado, minutos=MINUTOS_BLOQUEO,
+            restantes=MAX_INTENTOS - reg.intentos_fallidos if not bloqueado else 0))
 
-# renderidado interfaz principal de usuario
+    def form_valid(self, form):
+        IntentoAcceso.objects.filter(usuario=form.get_user().username.lower()).update(
+            intentos_fallidos=0, bloqueado_hasta=None)
+        return super().form_valid(form)
+
+    def get_success_url(self):
+        return self.get_redirect_url() or _url(destino_por_rol(self.request.user))
+
+
+def _url(nombre):
+    from django.urls import reverse
+    return reverse(nombre)
+
+
+def service_worker(request):
+    """Sirve el Service Worker desde la raíz para que su alcance sea todo el sitio."""
+    from django.contrib.staticfiles import finders
+    ruta = finders.find('turno/sw.js')
+    with open(ruta, encoding='utf-8') as f:
+        return HttpResponse(f.read(), content_type='application/javascript')
+
+
+@login_required
+def inicio(request):
+    return redirect(destino_por_rol(request.user))
+
+
+# ----------------------------------------------------------------------------- portal (RF-08 a RF-10)
+@rol_requerido('Operario')
 def portal_movil(request):
-    return render(request, 'turno/index.html')
+    emp = getattr(request.user, 'empleado', None)
+    if emp is None:
+        return render(request, 'turno/index.html', {'sin_ficha': True})
+    ahora = timezone.now()
+    turnos = (AsignacionTurno.objects.filter(empleado=emp, publicado=True, rango_efectivo__endswith__gte=ahora)
+              .select_related('turno').order_by('rango_efectivo')[:14])
+    companeros = Empleado.objects.filter(cargo_operativo=emp.cargo_operativo, sucursal=emp.sucursal,
+                                         estado_activo=True).exclude(pk=emp.pk)
+    recibidas = SolicitudPermuta.objects.filter(receptor=emp, estado='PENDIENTE_PAR').select_related(
+        'emisor', 'turno_original__turno')
+    emitidas = SolicitudPermuta.objects.filter(emisor=emp).select_related(
+        'receptor', 'turno_original__turno')[:10]
+    return render(request, 'turno/index.html', {
+        'empleado': emp, 'turnos': turnos, 'companeros': companeros,
+        'recibidas': recibidas, 'emitidas': emitidas, 'tab': request.GET.get('tab', 'turnos')})
 
-# Renderizado FullCalendar para jefatura
-def panel_supervisor(request):
-    return render(request, 'turno/supervisor.html')
 
-
-def panel_administrador(request):    
+@rol_requerido('Operario')
+def solicitar_permuta(request):
     if request.method == 'POST':
         action = request.POST.get('action') 
         
@@ -70,38 +109,122 @@ def panel_administrador(request):
         cargo = request.POST.get('cargo_operativo')
         jornada = request.POST.get('tipo_jornada')
 
-        if action == 'crear':
-            try:
-                Empleado.objects.create(
-                    rut=rut,
-                    nombre_completo=nombre,
-                    sucursal=sucursal,
-                    cargo_operativo=cargo,
-                    tipo_jornada=jornada,
-                    estado_activo=True
-                )
-                messages.success(request, f'Empleado {nombre} registrado exitosamente.')
-            except Exception as e:
-                messages.error(request, f'Error al registrar. Detalle: {str(e)}')
 
-        elif action == 'editar':
-            id_empleado = request.POST.get('id_empleado')
-            estado = request.POST.get('estado_activo') == 'True' 
-            
-            try:
-                emp = Empleado.objects.get(id_empleado=id_empleado)
-                emp.rut = rut
-                emp.nombre_completo = nombre
-                emp.sucursal = sucursal
-                emp.cargo_operativo = cargo
-                emp.tipo_jornada = jornada
-                emp.estado_activo = estado
+@rol_requerido('Operario')
+def responder_permuta(request, pk):
+    if request.method == 'POST':
+        s = get_object_or_404(SolicitudPermuta, pk=pk)
+        try:
+            s = S.responder_permuta(request.user, s, request.user.empleado, request.POST.get('acepta') == '1')
+            if s.estado == 'PENDIENTE_JEFATURA':
+                messages.success(request, 'Aceptó la permuta; queda pendiente de aprobación de la jefatura.')
+            elif s.estado == 'RECHAZADA':
+                messages.error(request, s.motivo_rechazo_jefatura)
+            else:
+                messages.info(request, 'Rechazó la solicitud.')
+        except S.ErrorNegocio as e:
+            messages.error(request, e.mensaje)
+    return redirect('/portal/?tab=solicitudes')
+
+
+# ----------------------------------------------------------------------------- supervisor (RF-03 a RF-07, RF-12, RF-13)
+def _sucursal_actual(request):
+    sucursales = list(Empleado.objects.values_list('sucursal', flat=True).distinct().order_by('sucursal'))
+    actual = request.GET.get('sucursal') or (sucursales[0] if sucursales else '')
+    return actual, sucursales
+
+
+@rol_requerido('Supervisor', 'Administrador')
+def panel_supervisor(request):
+    sucursal, sucursales = _sucursal_actual(request)
+    pendientes = SolicitudPermuta.objects.filter(estado='PENDIENTE_JEFATURA').select_related(
+        'emisor', 'receptor', 'turno_original__turno')
+    if sucursal:
+        pendientes = pendientes.filter(emisor__sucursal=sucursal)
+    return render(request, 'turno/supervisor.html', {
+        'sucursal': sucursal, 'sucursales': sucursales, 'pendientes': pendientes,
+        'empleados': Empleado.objects.filter(sucursal=sucursal, estado_activo=True),
+        'catalogo': TurnoCatalogo.objects.all()})
+
+
+@rol_requerido('Supervisor', 'Administrador')
+def resolver_permuta(request, pk):
+    if request.method == 'POST':
+        s = get_object_or_404(SolicitudPermuta, pk=pk)
+        try:
+            S.resolver_permuta(request.user, s, request.POST.get('aprobar') == '1', request.POST.get('motivo', ''))
+            messages.success(request, 'Solicitud resuelta.')
+        except S.ErrorNegocio as e:
+            messages.error(request, e.mensaje + (': ' + ' '.join(e.detalles) if e.detalles else ''))
+    return redirect(request.META.get('HTTP_REFERER') or 'panel-supervisor')
+
+
+@rol_requerido('Supervisor', 'Administrador')
+def exportar_csv(request):
+    """RF-13: reporte de turnos por rango de fechas y sucursal en CSV (abre en Excel)."""
+    hoy = timezone.localdate()
+    desde = parse_date(request.GET.get('desde') or '') or hoy.replace(day=1)
+    hasta = parse_date(request.GET.get('hasta') or '') or hoy
+    sucursal = request.GET.get('sucursal')
+    qs = AsignacionTurno.objects.filter(fecha_ejecucion__range=(desde, hasta)).select_related('empleado', 'turno')
+    if sucursal:
+        qs = qs.filter(empleado__sucursal=sucursal)
+    resp = HttpResponse(content_type='text/csv; charset=utf-8')
+    resp['Content-Disposition'] = f'attachment; filename="turnos_{desde}_{hasta}.csv"'
+    resp.write('﻿')
+    w = csv.writer(resp, delimiter=';')
+    w.writerow(['Fecha', 'RUT', 'Colaborador', 'Sucursal', 'Cargo', 'Turno', 'Inicio', 'Término', 'Horas', 'Publicado'])
+    for a in qs.order_by('fecha_ejecucion', 'empleado__nombre_completo'):
+        i, f = timezone.localtime(a.rango_efectivo.lower), timezone.localtime(a.rango_efectivo.upper)
+        w.writerow([a.fecha_ejecucion, a.empleado.rut, a.empleado.nombre_completo, a.empleado.sucursal,
+                    a.empleado.cargo_operativo, a.turno.codigo_turno, f'{i:%H:%M}', f'{f:%H:%M}',
+                    f'{(f - i).total_seconds() / 3600:.1f}'.replace('.', ','), 'Sí' if a.publicado else 'No'])
+    S.registrar(request.user, 'EXPORTAR_REPORTE', None, {'desde': str(desde), 'hasta': str(hasta), 'sucursal': sucursal})
+    return resp
+
+
+# ----------------------------------------------------------------------------- administración (RF-02)
+@rol_requerido('Administrador')
+def panel_administrador(request):
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        datos = {k: (request.POST.get(k) or '').strip() for k in
+                 ('rut', 'nombre_completo', 'sucursal', 'cargo_operativo', 'tipo_jornada')}
+        try:
+            if action == 'crear':
+                with transaction.atomic():
+                    emp = Empleado.objects.create(estado_activo=True, **datos)
+                    clave = request.POST.get('password') or ''
+                    if clave:
+                        user = User.objects.create_user(username=emp.rut.lower(), password=clave,
+                                                        first_name=emp.nombre_completo[:150])
+                        user.groups.add(Group.objects.get(name=request.POST.get('rol') or 'Operario'))
+                        emp.usuario = user
+                        emp.save()
+                    S.registrar(request.user, 'CREAR_COLABORADOR', None, {**datos, 'cuenta': bool(clave)})
+                messages.success(request, f'Colaborador {emp.nombre_completo} registrado.')
+            elif action == 'editar':
+                emp = Empleado.objects.get(id_empleado=request.POST.get('id_empleado'))
+                anterior = {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo}
+                for k, v in datos.items():
+                    setattr(emp, k, v)
+                emp.estado_activo = request.POST.get('estado_activo') == 'True'
                 emp.save()
-                messages.success(request, f'Datos de {nombre} actualizados correctamente.')
-            except Exception as e:
-                messages.error(request, f'Error al actualizar. Detalle: {str(e)}')
-                
+                if emp.usuario:
+                    emp.usuario.is_active = emp.estado_activo  # baja lógica también bloquea el acceso
+                    emp.usuario.save(update_fields=['is_active'])
+                S.registrar(request.user, 'EDITAR_COLABORADOR', anterior,
+                            {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo})
+                messages.success(request, f'Datos de {emp.nombre_completo} actualizados.')
+        except Exception as e:  # noqa: BLE001 - se informa al usuario sin detalles internos
+            messages.error(request, 'No se pudo guardar: verifique que el RUT no esté repetido y que los datos sean válidos.')
         return redirect('panel-administrador')
 
-    empleados = Empleado.objects.all().order_by('nombre_completo')
-    return render(request, 'turno/admin_dashboard.html', {'empleados': empleados})
+    vista = request.GET.get('vista', 'colaboradores')
+    ctx = {'vista': vista, 'empleados': Empleado.objects.select_related('usuario').all()}
+    if vista == 'catalogo':
+        ctx['catalogo'] = TurnoCatalogo.objects.all()
+        ctx['reglas'] = ReglaNormativa.objects.order_by('codigo')
+    elif vista == 'auditoria':
+        ctx['bitacora'] = BitacoraAuditoria.objects.all()[:200]
+    return render(request, 'turno/admin_dashboard.html', ctx)

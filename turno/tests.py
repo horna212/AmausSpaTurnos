@@ -1,3 +1,1 @@
-from django.test import TestCase
-
-# Create your tests here.
+# Las pruebas están en turno/pruebas/ (pytest). Ejecutar: pytest --cov
