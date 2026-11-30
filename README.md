@@ -6,7 +6,18 @@ Esta guía explica cómo dejar funcionando el proyecto AmausSpaTurnos
 (plataforma de turnos para Amaus SpA, Django + PostgreSQL) en otro
 PC que ya tenga Docker instalado.
 
-Todos los comandos se escriben en PowerShell.
+Todos los comandos se escriben en PowerShell, dentro de la carpeta
+del proyecto (salvo que se indique otra cosa).
+
+Resumen rápido (si ya lo hiciste antes):
+
+      git clone https://github.com/horna212/AmausSpaTurnos.git
+      cd AmausSpaTurnos
+      Copy-Item .env.example .env      (y rellenar el .env, PASO 3)
+      docker compose up -d --build
+      docker compose exec web python manage.py migrate
+      docker compose exec web python manage.py cargar_demo
+      Abrir http://localhost:8000  (usuario admin / Amaus.2026!)
 
 
 --------------------------------------------------------------
@@ -14,7 +25,8 @@ REQUISITOS PREVIOS
 --------------------------------------------------------------
 
 1. Docker Desktop instalado y ABIERTO (la ballena debe aparecer
-   en la barra de tareas). Para comprobarlo:
+   en la barra de tareas y abajo debe decir "Engine running").
+   Para comprobarlo:
 
       docker --version
       docker compose version
@@ -30,6 +42,13 @@ REQUISITOS PREVIOS
    (horna212) tiene que agregarte como colaborador en
    Settings > Collaborators, y debes aceptar la invitación que te
    llega por correo.
+
+4. Que los puertos 8000 (aplicación) y 5432 (base de datos) estén
+   libres. Si tienes otros proyectos en Docker, revisa con:
+
+      docker ps
+
+   Si otro contenedor ya usa 0.0.0.0:8000, ver PROBLEMA 2.
 
 
 --------------------------------------------------------------
@@ -58,10 +77,14 @@ en GitHub. Inicia sesión con tu cuenta.
 
 Para comprobar que se descargó bien:
 
-      dir
+      dir -Force
 
 Deberías ver, entre otros: docker-compose.yml, Dockerfile,
 entrypoint.sh, manage.py, requirements.txt y .env.example
+
+Recomendado: usa "git clone" y no "Download ZIP". El ZIP crea una
+carpeta dentro de otra (AmausSpaTurnos-main\...) y es fácil dejar
+el .env en la carpeta equivocada (ver PROBLEMA 6).
 
 
 --------------------------------------------------------------
@@ -74,16 +97,18 @@ crea copiando la plantilla:
       Copy-Item .env.example .env
       notepad .env
 
-Rellena los valores. Ejemplo para uso local:
+¡OJO! La plantilla trae POSTGRES_PASSWORD y SECRET_KEY VACÍOS.
+Si los dejas así, la base de datos NO arranca (ver PROBLEMA 6).
 
-      DB_NAME=amaus
+Deja el archivo así (ejemplo para uso local):
+
+      DB_NAME=amaus_db
       DB_USER=amaus
       POSTGRES_PASSWORD=amaus123
       SECRET_KEY=(pega aquí la clave generada, ver abajo)
       DEBUG=True
-
-Nota: si en .env.example aparece DEBUG=1 en vez de True, usa el
-mismo formato que trae la plantilla.
+      ALLOWED_HOSTS=localhost,127.0.0.1
+      CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://localhost:8001
 
 Para generar una SECRET_KEY aleatoria, ejecuta en PowerShell:
 
@@ -91,6 +116,25 @@ Para generar una SECRET_KEY aleatoria, ejecuta en PowerShell:
 
 Copia el resultado y pégalo después de SECRET_KEY= (sin comillas
 y sin espacios). Guarda el archivo y cierra el Bloc de notas.
+
+Comprueba que el archivo se llama exactamente ".env" (y no
+".env.txt", que es lo que a veces hace el Bloc de notas):
+
+      dir -Force .env*
+
+Deben aparecer ".env" y ".env.example". Si aparece ".env.txt",
+renómbralo:
+
+      Rename-Item .env.txt .env
+
+Para confirmar que Docker SÍ está leyendo el .env:
+
+      docker compose config
+
+En la parte del servicio "db" debe aparecer
+POSTGRES_PASSWORD: amaus123. Si aparece vacío, Docker no está
+leyendo tu .env (revisa el nombre y que esté en la misma carpeta
+que docker-compose.yml).
 
 IMPORTANTE: el archivo .env NO se sube a GitHub.
 
@@ -109,24 +153,40 @@ Luego comprueba que todo esté corriendo:
       docker compose ps
 
 Deben aparecer DOS contenedores con estado "Up":
-   - amaus_db   (base de datos PostgreSQL)
-   - amaus_web  (aplicación Django)
+   - amaus_db   (base de datos PostgreSQL)  0.0.0.0:5432->5432/tcp
+   - amaus_web  (aplicación Django)         0.0.0.0:8000->8000/tcp
 
-Si amaus_web NO aparece, revisa la sección SOLUCIÓN DE PROBLEMAS.
+Si amaus_web muestra solo "8000/tcp" (sin 0.0.0.0:8000->), el
+puerto no quedó publicado y no podrás abrir la app: ver PROBLEMA 2.
+Si falta alguno de los dos, revisa SOLUCIÓN DE PROBLEMAS.
 
 
 --------------------------------------------------------------
-PASO 5 - Preparar la base de datos
+PASO 5 - Preparar la base de datos y cargar datos de prueba
 --------------------------------------------------------------
 
+Al clonar el repo se copia el CÓDIGO, pero no los DATOS: en un PC
+nuevo la base de datos está vacía y no existe ningún usuario.
 Ejecuta estos comandos de uno en uno y en este orden:
 
       docker compose exec web python manage.py migrate
-      docker compose exec web python manage.py createsuperuser
+      docker compose exec web python manage.py cargar_demo
 
-createsuperuser te pedirá un nombre de usuario, un correo (opcional)
-y una contraseña (al escribirla no se ve nada en pantalla; es normal).
-Ese usuario sirve para entrar al panel de administración.
+"migrate" crea las tablas. "cargar_demo" crea 12 colaboradores,
+los turnos de 2 semanas y los usuarios de prueba. Al terminar
+muestra un mensaje como:
+
+      Listo: 12 colaboradores, 200 turnos creados, ...
+      Usuarios: admin / supervisor / 20000001-3 - clave: Amaus.2026!
+
+Si cargar_demo termina con el error
+"TypeError: combine() argument 2 must be datetime.time, not str",
+ejecútalo UNA VEZ MÁS: la segunda vez funciona (ver PROBLEMA 8).
+
+Opcional: si además quieres un superusuario propio para el panel
+de administración:
+
+      docker compose exec web python manage.py createsuperuser
 
 
 --------------------------------------------------------------
@@ -137,11 +197,17 @@ En el navegador entra a:
 
       http://localhost:8000
 
+Usuarios de prueba (todos con la clave Amaus.2026!):
+
+      admin        administrador
+      supervisor   supervisor
+      20000001-3   colaborador (trabajador)
+
 Panel de administración de Django:
 
       http://localhost:8000/admin
 
-(Si cambiaste el puerto como se explica en el Problema 2, usa ese
+(Si cambiaste el puerto como se explica en el PROBLEMA 2, usa ese
 puerto en vez de 8000.)
 
 
@@ -159,18 +225,40 @@ Detener el proyecto:
 Ver si está corriendo:
       docker compose ps
 
-Ver los mensajes o errores de la aplicación:
+Ver los mensajes o errores de la aplicación / base de datos:
       docker compose logs web
+      docker compose logs db
 
 Después de traer cambios de GitHub (git pull):
       git pull
       docker compose up -d --build
       docker compose exec web python manage.py migrate
 
+Después de modificar el .env (un "restart" NO basta):
+      docker compose up -d --force-recreate
+
 Nota: "docker compose down" NO borra la base de datos; los datos se
 guardan en un volumen de Docker. Para borrarlo TODO (incluida la
 base de datos) se usa "docker compose down -v". Úsalo solo si
-quieres empezar de cero.
+quieres empezar de cero; después hay que repetir el PASO 5.
+
+
+--------------------------------------------------------------
+REINSTALACIÓN LIMPIA (empezar de cero)
+--------------------------------------------------------------
+
+Si algo quedó mal configurado y quieres partir de nuevo:
+
+   1. docker compose down -v
+      (borra contenedores y el volumen de la base de datos)
+   2. Revisa el .env según el PASO 3 (contraseña y SECRET_KEY
+      rellenadas, nombre exacto ".env").
+   3. docker compose up -d --build
+   4. docker compose ps        (los dos contenedores en "Up")
+   5. docker compose exec web python manage.py migrate
+   6. docker compose exec web python manage.py cargar_demo
+      (si falla con TypeError, ejecútalo otra vez)
+   7. Entra a http://localhost:8000 con admin / Amaus.2026!
 
 
 --------------------------------------------------------------
@@ -179,21 +267,38 @@ SOLUCIÓN DE PROBLEMAS
 
 PROBLEMA 1: "env file ...\.env not found" o avisos de que
 "DB_NAME variable is not set"
-   Causa: falta el archivo .env.
-   Solución: hacer el PASO 3.
+   Causa: falta el archivo .env, o se llama ".env.txt".
+   Solución: hacer el PASO 3 y comprobar el nombre con
+         dir -Force .env*
 
 PROBLEMA 2: "Bind for 0.0.0.0:8000 failed: port is already allocated"
-   Causa: otro programa o contenedor ya usa el puerto 8000.
-   Solución: abre docker-compose.yml con
-         notepad docker-compose.yml
-   En el servicio "web", cambia
-         - "8000:8000"
-   por
-         - "8001:8000"
-   (cambia solo el número de la izquierda). Guarda y ejecuta:
+   Causa: otro programa o contenedor ya usa el puerto 8000. Pasa
+   seguido si tienes otros proyectos en Docker (por ejemplo, un
+   agente de IA local u otro servidor web).
+   Paso 1: averigua quién lo usa:
+         docker ps
+      Busca en la columna PORTS el que diga 0.0.0.0:8000->...
+      Si no es un contenedor, revisa los programas de Windows:
+         netstat -ano | findstr :8000
+   Paso 2, opción A (recomendada si el otro es un contenedor
+      tuyo): cambia el puerto del OTRO proyecto en su propio
+      docker-compose.yml (por ejemplo "18000:8000", cambiando solo
+      el número de la izquierda) y ejecuta en la carpeta de ese
+      proyecto:
          docker compose up -d
-   Luego entra por http://localhost:8001
-   No subas este cambio a GitHub: es solo para tu PC.
+   Paso 2, opción B: cambia el puerto de Amaus. Abre
+         notepad docker-compose.yml
+      En el servicio "web", cambia
+         - "8000:8000"
+      por
+         - "8001:8000"
+      (cambia solo el número de la izquierda). Guarda y luego
+      entra por http://localhost:8001
+      No subas este cambio a GitHub: es solo para tu PC.
+   Paso 3: recrea los contenedores de Amaus y comprueba el puerto:
+         docker compose up -d --force-recreate
+         docker compose ps
+      amaus_web debe mostrar 0.0.0.0:8000->8000/tcp (o 8001).
 
 PROBLEMA 3: "service web is not running"
    Causa: el contenedor web arrancó, pero se cayó.
@@ -208,6 +313,8 @@ PROBLEMA 3: "service web is not running"
    la derecha, elegir "LF" y guardar.)
    Después ejecuta:
          docker compose up -d --build
+   Si en cambio aparece "failed to resolve host 'db'", ver
+   PROBLEMA 7.
 
 PROBLEMA 4: "error during connect" o "cannot connect to the
 Docker daemon"
@@ -219,5 +326,83 @@ PROBLEMA 5: no puedes clonar el repositorio ("Repository not found")
    Causa: el repo es privado y tu cuenta no tiene acceso.
    Solución: pide al dueño que te agregue como colaborador (ver
    Requisitos previos, punto 3).
+
+PROBLEMA 6: amaus_db no inicia y en sus logs aparece
+"Database is uninitialized and superuser password is not specified.
+ You must specify POSTGRES_PASSWORD to a non-empty value"
+   Causa: PostgreSQL recibió la contraseña VACÍA. Pasa cuando:
+      a) el .env se copió de .env.example y no se rellenó
+         POSTGRES_PASSWORD, o
+      b) el .env SÍ tiene la contraseña, pero Docker no lo lee:
+         se llama ".env.txt", está en otra carpeta (típico al
+         descargar como ZIP), o se guardó con codificación
+         "Unicode"/UTF-16 en vez de UTF-8.
+   Solución paso a paso:
+      1. Ver el error exacto:
+            docker compose logs db
+      2. Revisar el nombre del archivo:
+            dir -Force .env*
+         Si aparece ".env.txt":  Rename-Item .env.txt .env
+      3. Abrir el .env (notepad .env) y comprobar que
+         POSTGRES_PASSWORD=amaus123 y SECRET_KEY=... tengan valor.
+         Al guardar, en "Codificación" elegir UTF-8.
+      4. Confirmar que Docker lo lee:
+            docker compose config
+         (POSTGRES_PASSWORD debe aparecer con valor)
+      5. Partir de cero:
+            docker compose down -v
+            docker compose up -d --build
+            docker compose ps
+      6. Continuar con el PASO 5 (migrate + cargar_demo).
+
+PROBLEMA 7: "django.db.utils.OperationalError: failed to resolve
+host 'db': [Errno -5] No address associated with hostname"
+   Causa: la aplicación no encuentra la base de datos porque el
+   contenedor amaus_db NO está corriendo (casi siempre es
+   consecuencia del PROBLEMA 6). No es un error del código.
+   Solución:
+      1. docker compose ps
+         Si amaus_db no aparece en "Up", revisa
+            docker compose logs db
+         y resuelve ese error primero (normalmente el PROBLEMA 6).
+      2. Luego:
+            docker compose down
+            docker compose up -d --build --force-recreate
+            docker compose exec web python manage.py migrate
+
+PROBLEMA 8: cargar_demo falla con
+"TypeError: combine() argument 2 must be datetime.time, not str"
+   Causa: error conocido de la primera carga: el catálogo de turnos
+   recién creado guarda la hora como texto y el cálculo de horarios
+   espera un objeto de hora.
+   Solución: ejecutar el comando una segunda vez:
+         docker compose exec web python manage.py cargar_demo
+   La segunda vez lee el catálogo desde la base de datos y termina
+   con "Listo: 12 colaboradores, ...".
+
+PROBLEMA 9: no puedo iniciar sesión con admin / Amaus.2026!
+("usuario o contraseña incorrectos" en un PC nuevo)
+   Causa: la base de datos está vacía. Clonar el repo copia el
+   código, pero no los usuarios.
+   Solución: hacer el PASO 5 (migrate + cargar_demo).
+
+PROBLEMA 10: al iniciar sesión aparece "Prohibido (403)" o
+"CSRF verification failed"
+   Causa: la dirección con que entras (por ejemplo
+   http://localhost:8000) no está en CSRF_TRUSTED_ORIGINS.
+   Solución: en el .env deja
+         CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://localhost:8001
+   y recrea los contenedores (un "restart" no basta):
+         docker compose up -d --force-recreate
+
+PROBLEMA 11: cambié POSTGRES_PASSWORD en el .env y ahora la app no
+se conecta ("password authentication failed for user amaus")
+   Causa: PostgreSQL guarda la contraseña la PRIMERA vez que crea la
+   base de datos; después ignora los cambios en el .env.
+   Solución: vuelve a poner la contraseña anterior, o parte de cero
+   (se borran los datos):
+         docker compose down -v
+         docker compose up -d --build
+   y repite el PASO 5.
 
 ==============================================================
