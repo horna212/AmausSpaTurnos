@@ -1,7 +1,6 @@
-==========================================
+ ------------------------------------------
   GUÍA DE INSTALACIÓN - AmausSpaTurnos con Docker (Windows)
-==========================================
-
+ ------------------------------------------
 Esta guía explica cómo dejar funcionando el proyecto AmausSpaTurnos
 (plataforma de turnos para Amaus SpA, Django + PostgreSQL) en otro
 PC que ya tenga Docker instalado.
@@ -20,9 +19,9 @@ Resumen rápido (si ya lo hiciste antes):
       Abrir http://localhost:8000  (usuario admin / Amaus.2026!)
 
 
-==========================================
+------------------------------------------
 REQUISITOS PREVIOS
-==========================================
+------------------------------------------
 
 1. Docker Desktop instalado y ABIERTO (la ballena debe aparecer
    en la barra de tareas y abajo debe decir "Engine running").
@@ -51,9 +50,9 @@ REQUISITOS PREVIOS
    Si otro contenedor ya usa 0.0.0.0:8000, ver PROBLEMA 2.
 
 
-==========================================
+------------------------------------------
 PASO 1 - Evitar el problema de saltos de línea (solo una vez)
-==========================================
+------------------------------------------
 
 En Windows, Git puede cambiar los saltos de línea de los archivos
 .sh, y entonces el contenedor web se cae al iniciar. Para evitarlo,
@@ -62,9 +61,9 @@ ANTES de clonar ejecuta:
       git config --global core.autocrlf input
 
 
-==========================================
+------------------------------------------
 PASO 2 - Descargar (clonar) el proyecto
-==========================================
+------------------------------------------
 
       cd C:\Users\TU_USUARIO
       git clone https://github.com/horna212/AmausSpaTurnos.git
@@ -87,9 +86,9 @@ carpeta dentro de otra (AmausSpaTurnos-main\...) y es fácil dejar
 el .env en la carpeta equivocada (ver PROBLEMA 6).
 
 
-==========================================
+------------------------------------------
 PASO 3 - Crear el archivo de configuración .env
-==========================================
+------------------------------------------
 
 El archivo .env no viene en el repositorio (por seguridad). Se
 crea copiando la plantilla:
@@ -139,9 +138,9 @@ que docker-compose.yml).
 IMPORTANTE: el archivo .env NO se sube a GitHub.
 
 
-==========================================
+------------------------------------------
 PASO 4 - Construir y levantar los contenedores
-==========================================
+------------------------------------------
 
       docker compose up -d --build
 
@@ -161,9 +160,9 @@ puerto no quedó publicado y no podrás abrir la app: ver PROBLEMA 2.
 Si falta alguno de los dos, revisa SOLUCIÓN DE PROBLEMAS.
 
 
-==========================================
+------------------------------------------
 PASO 5 - Preparar la base de datos y cargar datos de prueba
-==========================================
+------------------------------------------
 
 Al clonar el repo se copia el CÓDIGO, pero no los DATOS: en un PC
 nuevo la base de datos está vacía y no existe ningún usuario.
@@ -189,9 +188,9 @@ de administración:
       docker compose exec web python manage.py createsuperuser
 
 
-==========================================
+------------------------------------------
 PASO 6 - Abrir la aplicación
-==========================================
+------------------------------------------
 
 En el navegador entra a:
 
@@ -211,9 +210,9 @@ Panel de administración de Django:
 puerto en vez de 8000.)
 
 
-==========================================
+------------------------------------------
 USO DIARIO
-==========================================
+------------------------------------------
 
 Iniciar el proyecto (con Docker Desktop abierto):
       cd C:\Users\TU_USUARIO\AmausSpaTurnos
@@ -243,9 +242,9 @@ base de datos) se usa "docker compose down -v". Úsalo solo si
 quieres empezar de cero; después hay que repetir el PASO 5.
 
 
-==========================================
+------------------------------------------
 REINSTALACIÓN LIMPIA (empezar de cero)
-==========================================
+------------------------------------------
 
 Si algo quedó mal configurado y quieres partir de nuevo:
 
@@ -261,9 +260,9 @@ Si algo quedó mal configurado y quieres partir de nuevo:
    7. Entra a http://localhost:8000 con admin / Amaus.2026!
 
 
-==========================================
+------------------------------------------
 SOLUCIÓN DE PROBLEMAS
-==========================================
+------------------------------------------
 
 PROBLEMA 1: "env file ...\.env not found" o avisos de que
 "DB_NAME variable is not set"
@@ -405,4 +404,4 @@ se conecta ("password authentication failed for user amaus")
          docker compose up -d --build
    y repite el PASO 5.
 
-==========================================
+------------------------------------------
