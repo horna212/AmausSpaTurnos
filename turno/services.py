@@ -14,13 +14,13 @@ from .models import (AsignacionTurno, BitacoraAuditoria, Empleado, ReglaNormativ
 
 # Valores por defecto: se cargan en la tabla ReglaNormativa al migrar (apps.py)
 REGLAS_POR_DEFECTO = {
-    'DESCANSO_MIN_HORAS': ('12', 'Descanso mínimo entre turnos (política interna Amaus SpA, RF-04)', 'Política interna'),
+    'DESCANSO_MIN_HORAS': ('12', 'Descanso mínimo entre turnos', 'Política interna'),
     'TOPE_DIARIO_HORAS': ('10', 'Máximo de horas ordinarias por día', 'Código del Trabajo, art. 28'),
     'TOPE_SEMANAL_LEGAL': ('42', 'Jornada ordinaria máxima semanal', 'Ley 21.561 (42 h desde 26-04-2026; 40 h desde 26-04-2028)'),
     'TOPE_FT': ('40', 'Tope semanal del contrato Full-Time', 'Contrato Amaus SpA'),
     'TOPE_PT30': ('30', 'Tope semanal del contrato Part-Time 30', 'Código del Trabajo, art. 40 bis'),
     'TOPE_PT20': ('20', 'Tope semanal del contrato Part-Time 20', 'Código del Trabajo, art. 40 bis'),
-    'DOTACION_MIN_DIA': ('3', 'Dotación mínima por día y sucursal (RF-06)', 'Política interna'),
+    'DOTACION_MIN_DIA': ('3', 'Dotación mínima por día y sucursal', 'Política interna'),
 }
 
 
@@ -201,11 +201,13 @@ def eliminar_turno(usuario, asignacion):
         registrar(usuario, 'ELIMINAR_TURNO', anterior, None)
 
 
-def publicar_malla(usuario, desde, hasta, sucursal=None):
+def publicar_malla(usuario, desde, hasta, sucursal=None, *, empleados=None):
     """RF-07: publica (y bloquea para el operario) los turnos del rango."""
     qs = AsignacionTurno.objects.filter(fecha_ejecucion__gte=desde, fecha_ejecucion__lte=hasta, publicado=False)
     if sucursal:
         qs = qs.filter(empleado__sucursal=sucursal)
+    if empleados is not None:
+        qs = qs.filter(empleado__in=empleados)
     n = qs.update(publicado=True)
     registrar(usuario, 'PUBLICAR_MALLA', None,
               {'desde': str(desde), 'hasta': str(hasta), 'sucursal': sucursal, 'turnos': n})

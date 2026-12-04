@@ -5,12 +5,13 @@ from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, User
-from django.db import transaction
+from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
+from .forms import AltaColaboradorForm
 from .models import (AsignacionTurno, BitacoraAuditoria, Empleado, IntentoAcceso, ReglaNormativa,
                      SolicitudPermuta, TurnoCatalogo)
 from .permisos import destino_por_rol, rol_requerido, tiene_rol
@@ -130,9 +131,26 @@ def responder_permuta(request, pk):
 
 
 # ----------------------------------------------------------------------------- supervisor (RF-03 a RF-07, RF-12, RF-13)
+@rol_requerido('Supervisor', 'Administrador')
+def inicio_supervisor(request):
+    hoy = timezone.localdate()
+    lunes = hoy - timedelta(days=hoy.weekday())
+    domingo = lunes + timedelta(days=6)
+    turnos = AsignacionTurno.objects.filter(fecha_ejecucion__range=(lunes, domingo))
+    return render(request, 'turno/inicio_supervisor.html', {
+        'menu_administrador': tiene_rol(request.user, 'Administrador'),
+        'lunes': lunes, 'domingo': domingo,
+        'publicados': turnos.filter(publicado=True).count(),
+        'borradores': turnos.filter(publicado=False).count(),
+        'permutas': SolicitudPermuta.objects.filter(estado='PENDIENTE_JEFATURA').count(),
+    })
+
+
 def _sucursal_actual(request):
     sucursales = list(Empleado.objects.values_list('sucursal', flat=True).distinct().order_by('sucursal'))
-    actual = request.GET.get('sucursal') or (sucursales[0] if sucursales else '')
+    actual = request.GET.get('sucursal')
+    if actual not in sucursales:
+        actual = sucursales[0] if sucursales else ''
     return actual, sucursales
 
 
@@ -144,6 +162,7 @@ def panel_supervisor(request):
     if sucursal:
         pendientes = pendientes.filter(emisor__sucursal=sucursal)
     return render(request, 'turno/supervisor.html', {
+        'menu_administrador': tiene_rol(request.user, 'Administrador'),
         'sucursal': sucursal, 'sucursales': sucursales, 'pendientes': pendientes,
         'empleados': Empleado.objects.filter(sucursal=sucursal, estado_activo=True),
         'catalogo': TurnoCatalogo.objects.all()})
@@ -186,44 +205,62 @@ def exportar_csv(request):
 
 
 # ----------------------------------------------------------------------------- administración (RF-02)
+def _guardar_colaborador(autor, form):
+    colaborador = form.instance
+    usuario = colaborador.rut.lower()
+    clave = form.cleaned_data['password']
+    try:
+        with transaction.atomic():
+            form.save()
+            if clave:
+                cuenta = User.objects.create_user(
+                    username=usuario, password=clave, first_name=colaborador.nombre_completo)
+                cuenta.groups.add(Group.objects.get(name=form.cleaned_data['rol']))
+                colaborador.usuario = cuenta
+                colaborador.save(update_fields=['usuario'])
+            datos = {campo: form.cleaned_data[campo] for campo in ('rut', 'nombre_completo', 'sucursal',
+                                                                   'cargo_operativo', 'tipo_jornada')}
+            S.registrar(autor, 'CREAR_COLABORADOR', None, {**datos, 'cuenta': bool(clave)})
+    except IntegrityError:
+        if Empleado.objects.filter(rut=colaborador.rut).exists():
+            form.add_error('rut', 'Ya existe un colaborador con este RUT.')
+        elif clave and User.objects.filter(username__iexact=usuario).exists():
+            form.add_error('rut', 'Ya existe una cuenta con este RUT.')
+        else:
+            raise
+        return False
+    return True
+
+
 @rol_requerido('Administrador')
 def panel_administrador(request):
-    if request.method == 'POST':
-        action = request.POST.get('action')
+    accion = request.POST.get('action') if request.method == 'POST' else None
+    form_crear = AltaColaboradorForm(request.POST if accion == 'crear' else None)
+    if accion == 'crear' and form_crear.is_valid() and _guardar_colaborador(request.user, form_crear):
+        messages.success(request, f'Colaborador {form_crear.instance.nombre_completo} registrado.')
+        return redirect('panel-administrador')
+    if accion == 'editar':
         datos = {k: (request.POST.get(k) or '').strip() for k in
                  ('rut', 'nombre_completo', 'sucursal', 'cargo_operativo', 'tipo_jornada')}
         try:
-            if action == 'crear':
-                with transaction.atomic():
-                    emp = Empleado.objects.create(estado_activo=True, **datos)
-                    clave = request.POST.get('password') or ''
-                    if clave:
-                        user = User.objects.create_user(username=emp.rut.lower(), password=clave,
-                                                        first_name=emp.nombre_completo[:150])
-                        user.groups.add(Group.objects.get(name=request.POST.get('rol') or 'Operario'))
-                        emp.usuario = user
-                        emp.save()
-                    S.registrar(request.user, 'CREAR_COLABORADOR', None, {**datos, 'cuenta': bool(clave)})
-                messages.success(request, f'Colaborador {emp.nombre_completo} registrado.')
-            elif action == 'editar':
-                emp = Empleado.objects.get(id_empleado=request.POST.get('id_empleado'))
-                anterior = {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo}
-                for k, v in datos.items():
-                    setattr(emp, k, v)
-                emp.estado_activo = request.POST.get('estado_activo') == 'True'
-                emp.save()
-                if emp.usuario:
-                    emp.usuario.is_active = emp.estado_activo  # baja lógica también bloquea el acceso
-                    emp.usuario.save(update_fields=['is_active'])
-                S.registrar(request.user, 'EDITAR_COLABORADOR', anterior,
-                            {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo})
-                messages.success(request, f'Datos de {emp.nombre_completo} actualizados.')
+            emp = Empleado.objects.get(id_empleado=request.POST.get('id_empleado'))
+            anterior = {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo}
+            for k, v in datos.items():
+                setattr(emp, k, v)
+            emp.estado_activo = request.POST.get('estado_activo') == 'True'
+            emp.save()
+            if emp.usuario:
+                emp.usuario.is_active = emp.estado_activo  # baja lógica también bloquea el acceso
+                emp.usuario.save(update_fields=['is_active'])
+            S.registrar(request.user, 'EDITAR_COLABORADOR', anterior,
+                        {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo})
+            messages.success(request, f'Datos de {emp.nombre_completo} actualizados.')
         except Exception as e:  # noqa: BLE001 - se informa al usuario sin detalles internos
             messages.error(request, 'No se pudo guardar: verifique que el RUT no esté repetido y que los datos sean válidos.')
         return redirect('panel-administrador')
 
-    vista = request.GET.get('vista', 'colaboradores')
-    ctx = {'vista': vista, 'empleados': Empleado.objects.select_related('usuario').all()}
+    vista = 'colaboradores' if form_crear.is_bound else request.GET.get('vista', 'colaboradores')
+    ctx = {'vista': vista, 'empleados': Empleado.objects.select_related('usuario').all(), 'form_crear': form_crear}
     if vista == 'catalogo':
         ctx['catalogo'] = TurnoCatalogo.objects.all()
         ctx['reglas'] = ReglaNormativa.objects.order_by('codigo')

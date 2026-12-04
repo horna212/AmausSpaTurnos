@@ -1,0 +1,32 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amaus Turnos | Inicio</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:flex-row">
+    {% include 'turno/menu_gestion.html' with menu_administrador=menu_administrador seccion='inicio' %}
+    <main class="mx-auto w-full min-w-0 max-w-5xl flex-1 px-5 py-8">
+        <h1 class="text-3xl font-bold">Hola, {{ request.user.get_short_name|default:request.user.username }}</h1>
+        <p class="mt-2 text-slate-600">Semana del {{ lunes|date:"d/m" }} al {{ domingo|date:"d/m" }} · Todas las sucursales</p>
+
+        <dl class="mt-6 grid gap-3 sm:grid-cols-3">
+            <div class="rounded-xl border bg-white p-5">
+                <dt class="text-sm text-slate-600">Turnos publicados</dt>
+                <dd class="mt-2 text-2xl font-semibold">{{ publicados }}</dd>
+            </div>
+            <div class="rounded-xl border bg-white p-5">
+                <dt class="text-sm text-slate-600">Turnos por publicar</dt>
+                <dd class="mt-2 text-2xl font-semibold">{{ borradores }}</dd>
+            </div>
+            <div class="rounded-xl border bg-white p-5">
+                <dt class="text-sm text-slate-600">Permutas pendientes de aprobación</dt>
+                <dd class="mt-2 text-2xl font-semibold">{{ permutas }}</dd>
+            </div>
+        </dl>
+        <a href="{% url 'panel-supervisor' %}" class="mt-6 inline-block rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">Ir a Planificación</a>
+    </main>
+</body>
+</html>

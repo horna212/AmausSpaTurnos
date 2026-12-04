@@ -171,16 +171,15 @@ Ejecuta estos comandos de uno en uno y en este orden:
       docker compose exec web python manage.py migrate
       docker compose exec web python manage.py cargar_demo
 
-"migrate" crea las tablas. "cargar_demo" crea 12 colaboradores,
-los turnos de 2 semanas y los usuarios de prueba. Al terminar
+"migrate" crea las tablas. "cargar_demo" prepara 12 colaboradores,
+los turnos de 4 semanas (publica las dos primeras) y los usuarios de prueba. Al terminar
 muestra un mensaje como:
 
       Listo: 12 colaboradores, 200 turnos creados, ...
       Usuarios: admin / supervisor / 20000001-3 - clave: Amaus.2026!
 
-Si cargar_demo termina con el error
-"TypeError: combine() argument 2 must be datetime.time, not str",
-ejecútalo UNA VEZ MÁS: la segunda vez funciona (ver PROBLEMA 8).
+Si los turnos de una demostración anterior quedaron en el pasado,
+ejecuta cargar_demo de nuevo para preparar el período actual.
 
 Opcional: si además quieres un superusuario propio para el panel
 de administración:
@@ -369,15 +368,11 @@ host 'db': [Errno -5] No address associated with hostname"
             docker compose up -d --build --force-recreate
             docker compose exec web python manage.py migrate
 
-PROBLEMA 8: cargar_demo falla con
-"TypeError: combine() argument 2 must be datetime.time, not str"
-   Causa: error conocido de la primera carga: el catálogo de turnos
-   recién creado guarda la hora como texto y el cálculo de horarios
-   espera un objeto de hora.
-   Solución: ejecutar el comando una segunda vez:
+PROBLEMA 8: la semana actual aparece sin turnos de demostración
+   Abre Planificación y selecciona Local Centro si usaste los
+   12 colaboradores predeterminados. Si la carga anterior corresponde
+   a otra semana, vuelve a ejecutar:
          docker compose exec web python manage.py cargar_demo
-   La segunda vez lee el catálogo desde la base de datos y termina
-   con "Listo: 12 colaboradores, ...".
 
 PROBLEMA 9: no puedo iniciar sesión con admin / Amaus.2026!
 ("usuario o contraseña incorrectos" en un PC nuevo)

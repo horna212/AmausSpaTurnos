@@ -36,7 +36,7 @@ def destino_por_rol(user):
     if 'Administrador' in r:
         return 'panel-administrador'
     if 'Supervisor' in r:
-        return 'panel-supervisor'
+        return 'inicio-supervisor'
     return 'portal-movil'
 
 

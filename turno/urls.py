@@ -13,6 +13,7 @@ urlpatterns = [
     path('permutas/<uuid:pk>/responder/', views.responder_permuta, name='responder-permuta'),
     path('permutas/<uuid:pk>/resolver/', views.resolver_permuta, name='resolver-permuta'),
     path('supervisor/', views.panel_supervisor, name='panel-supervisor'),
+    path('supervisor/inicio/', views.inicio_supervisor, name='inicio-supervisor'),
     path('reportes/turnos.csv', views.exportar_csv, name='exportar-csv'),
     path('administrador/', views.panel_administrador, name='panel-administrador'),
     # API REST

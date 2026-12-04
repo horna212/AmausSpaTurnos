@@ -3,41 +3,68 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Amaus - Panel de Supervisor</title>
+    <title>Amaus Turnos | Planificación</title>
     <script src="https://cdn.tailwindcss.com"></script>
     <!-- FullCalendar, edición estándar (licencia MIT) -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.10/locales/es.global.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/luxon@3.5.0/build/global/luxon.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/luxon3@6.1.10/index.global.min.js"></script>
 </head>
-<body class="bg-gray-50 text-gray-800 font-sans antialiased">
-<nav class="bg-blue-900 text-white p-4 shadow-md flex justify-between items-center">
-    <h1 class="text-2xl font-bold">Amaus - Planificación de Turnos</h1>
-    <div class="flex gap-3 items-center text-sm">
+<body class="flex min-h-screen flex-col bg-gray-50 font-sans text-gray-800 antialiased lg:h-screen lg:flex-row lg:overflow-hidden">
+{% include 'turno/menu_gestion.html' with menu_administrador=menu_administrador seccion='planificacion' %}
+<main class="min-w-0 flex-1 lg:overflow-y-auto">
+<header class="bg-blue-900 text-white p-4 shadow-md flex flex-wrap justify-between items-center gap-3">
+    <div class="flex flex-wrap items-center gap-4">
+        {% if menu_administrador %}
+        <a href="{% url 'inicio' %}" class="rounded-lg border border-blue-400 px-3 py-2 text-sm hover:bg-blue-800">Volver al inicio</a>
+        {% endif %}
+        <h1 class="text-2xl font-bold">Planificación de turnos</h1>
+    </div>
+    <div class="flex flex-wrap gap-3 items-center text-sm">
+        {% if sucursales %}
         <form method="get">
-            <select name="sucursal" onchange="this.form.submit()" class="text-gray-800 rounded px-2 py-1">
+            <label for="sucursal">Sucursal</label>
+            <select id="sucursal" name="sucursal" onchange="this.form.submit()" class="text-gray-800 rounded px-2 py-1">
                 {% for s in sucursales %}<option value="{{ s }}" {% if s == sucursal %}selected{% endif %}>{{ s }}</option>{% endfor %}
             </select>
         </form>
-        <span class="font-semibold">{{ request.user.get_full_name|default:request.user.username }}</span>
-        <form method="post" action="{% url 'logout' %}">{% csrf_token %}<button class="bg-blue-700 px-3 py-1 rounded">Salir</button></form>
+        {% endif %}
     </div>
-</nav>
+</header>
 
-<main class="mx-auto p-4 flex gap-4">
-    <aside class="w-1/4 space-y-4">
+<div class="mx-auto max-w-screen-2xl p-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
+    <section class="min-w-0 bg-white p-4 rounded-lg shadow border">
+        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 class="font-semibold">Calendario</h2>
+            <button id="btnNuevo" type="button" {% if not empleados or not catalogo %}disabled{% endif %} class="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800 disabled:opacity-50">Asignar turno</button>
+        </div>
+        {% if not empleados %}
+        <p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, esta sucursal necesita al menos un colaborador activo.</p>
+        {% elif not catalogo %}
+        <p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, agrega al menos un horario al catálogo.</p>
+        {% endif %}
+        <div id="aviso" role="status" class="hidden mb-3 p-3 rounded text-sm"></div>
+        <p id="sinTurnos" class="hidden mb-3 text-sm text-gray-600">No hay turnos en este período para la sucursal seleccionada.</p>
+        <div class="overflow-x-auto pb-1">
+            <div id="calendar" class="min-w-[38rem]"></div>
+        </div>
+    </section>
+    <aside class="space-y-4">
         <div class="bg-white p-4 rounded-lg shadow border">
-            <h2 class="font-bold border-b pb-2 mb-3">Control de cobertura (RF-06)</h2>
-            <div id="cobertura" class="space-y-1 text-sm text-gray-500">Cargando…</div>
+            <h2 class="font-bold border-b pb-2 mb-3">Cobertura por día</h2>
+            <div id="cobertura" class="max-h-64 overflow-y-auto space-y-1 text-sm text-gray-500">Cargando…</div>
         </div>
 
         <div class="bg-white p-4 rounded-lg shadow border text-sm space-y-2">
             <h2 class="font-bold border-b pb-2 mb-1">Acciones</h2>
-            <p class="text-gray-500">Seleccione un rango en la grilla para asignar un turno. Arrastre un turno para moverlo o estirarlo; haga clic en él para eliminarlo.</p>
-            <button id="btnPublicar" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2 rounded">Publicar semana visible (RF-07)</button>
-            <a id="btnCsv" href="#" class="block text-center w-full bg-gray-100 hover:bg-gray-200 py-2 rounded border">Exportar semana a CSV (RF-13)</a>
+            <p class="text-gray-500">También puedes seleccionar un horario en el calendario. Arrastra un turno para moverlo o ajustar su duración.</p>
+            <button id="btnPublicar" type="button" disabled class="w-full bg-green-700 hover:bg-green-800 text-white font-semibold py-2 rounded disabled:opacity-50">Publicar turnos del período</button>
+            <a id="btnCsv" class="hidden text-center w-full bg-gray-100 hover:bg-gray-200 py-2 rounded border">Exportar turnos a CSV</a>
         </div>
 
         <div class="bg-white p-4 rounded-lg shadow border text-sm">
-            <h2 class="font-bold border-b pb-2 mb-3">Permutas por aprobar (RF-12)</h2>
+            <h2 class="font-bold border-b pb-2 mb-3">Permutas pendientes</h2>
             {% for m in messages %}<div class="mb-2 p-2 rounded {% if m.tags == 'error' %}bg-red-100 text-red-800{% else %}bg-green-100 text-green-800{% endif %}">{{ m }}</div>{% endfor %}
             {% for p in pendientes %}
             <div class="border rounded p-2 mb-3">
@@ -55,122 +82,241 @@
         </div>
     </aside>
 
-    <section class="w-3/4 bg-white p-4 rounded-lg shadow border">
-        <div id="aviso" class="hidden mb-3 p-3 rounded text-sm"></div>
-        <div id="calendar"></div>
-    </section>
+</div>
 </main>
 
-<!-- Modal para asignar un turno -->
-<div id="modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50">
-    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6">
-        <h3 class="text-lg font-bold mb-4">Asignar turno</h3>
-        <p id="modalRango" class="text-sm text-gray-500 mb-3"></p>
+<dialog id="modal" aria-labelledby="tituloModal" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl p-6 shadow-2xl backdrop:bg-black/50">
+    <form id="formTurno">
+        <h2 id="tituloModal" class="text-lg font-bold mb-4">Asignar turno</h2>
         <label class="block text-sm mb-3">Colaborador
-            <select id="selEmpleado" class="w-full border rounded p-2 mt-1">
+            <select id="selEmpleado" required class="w-full border rounded p-2 mt-1">
                 {% for e in empleados %}<option value="{{ e.pk }}">{{ e.nombre_completo }} — {{ e.cargo_operativo }} ({{ e.get_tipo_jornada_display }})</option>{% endfor %}
             </select></label>
-        <label class="block text-sm mb-4">Turno del catálogo
+        <label class="block text-sm mb-3">Horario
             <select id="selTurno" class="w-full border rounded p-2 mt-1">
-                <option value="">Usar el rango seleccionado en la grilla</option>
                 {% for t in catalogo %}<option value="{{ t.pk }}">{{ t.codigo_turno }} ({{ t.hora_inicio|time:"H:i" }}–{{ t.hora_fin|time:"H:i" }})</option>{% endfor %}
+                <option value="">Horario personalizado</option>
             </select></label>
+        <fieldset id="camposCatalogo">
+            <label class="block text-sm mb-3">Fecha del turno
+                <input id="fechaTurno" type="date" required class="w-full border rounded p-2 mt-1">
+            </label>
+        </fieldset>
+        <fieldset id="camposPersonalizados" hidden disabled>
+            <label class="block text-sm mb-3">Inicio
+                <input id="inicioTurno" type="datetime-local" required class="w-full border rounded p-2 mt-1">
+            </label>
+            <label class="block text-sm mb-3">Término
+                <input id="finTurno" type="datetime-local" required class="w-full border rounded p-2 mt-1">
+            </label>
+        </fieldset>
+        <p id="errorAsignacion" role="alert" class="mb-3 hidden rounded bg-red-50 p-3 text-sm text-red-800"></p>
         <div class="flex justify-end gap-2">
-            <button id="btnCancelar" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
-            <button id="btnGuardar" class="px-4 py-2 bg-blue-600 text-white rounded">Asignar</button>
+            <button id="btnCancelar" type="button" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
+            <button id="btnGuardar" type="submit" class="px-4 py-2 bg-blue-700 text-white rounded disabled:opacity-50">Guardar turno</button>
         </div>
-    </div>
-</div>
+    </form>
+</dialog>
 
 <script>
 const SUCURSAL = "{{ sucursal|escapejs }}";
 const CATALOGO_DEFECTO = "{{ catalogo.0.pk|default:'' }}";
-function csrf() { return document.cookie.split('; ').find(c => c.startsWith('csrftoken='))?.split('=')[1] || ''; }
+const ZONA = 'America/Santiago';
+const RUTAS = {
+    turnos: "{% url 'api-turnos' %}", publicar: "{% url 'api-publicar' %}",
+    cobertura: "{% url 'api-cobertura' %}", csv: "{% url 'exportar-csv' %}"
+};
+const porId = id => document.getElementById(id);
+const modal = porId('modal');
+const nuevo = porId('btnNuevo');
+const guardar = porId('btnGuardar');
+const publicar = porId('btnPublicar');
+const selectorTurno = porId('selTurno');
+const errorAsignacion = porId('errorAsignacion');
+let calendar;
+let turnoGuardandose = false;
+let cargandoTurnos = true;
+let cargaFallida = false;
+
 async function api(url, method, body) {
-    const r = await fetch(url, {method, headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
-                                body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin'});
-    let data = {}; try { data = await r.json(); } catch (e) {}
-    return {ok: r.ok, status: r.status, data};
+    try {
+        const token = document.querySelector('[name=csrfmiddlewaretoken]').value;
+        const r = await fetch(url, {
+            method, headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
+            body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin'
+        });
+        const data = r.headers.get('Content-Type')?.includes('application/json') ? await r.json() : {};
+        return {ok: r.ok, data};
+    } catch {
+        return {ok: false, data: {error: 'Revisa tu conexión e inténtalo de nuevo.'}};
+    }
 }
+
+function mensajeError(data, alternativo) {
+    return [...new Set([data.error, data.detalle || data.detail].filter(Boolean))].join('. ') || alternativo;
+}
+
 function aviso(texto, tipo) {
-    const el = document.getElementById('aviso');
+    const el = porId('aviso');
     el.className = 'mb-3 p-3 rounded text-sm ' + (tipo === 'ok' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800');
     el.textContent = texto; el.classList.remove('hidden');
     clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), 7000);
 }
-function local(d) { // fecha local sin zona -> "YYYY-MM-DDTHH:MM:SS"
-    const p = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+
+function fecha(d) {
+    return luxon.DateTime.fromJSDate(d, {zone: ZONA}).toISODate();
 }
-function fecha(d) { return local(d).slice(0, 10); }
 
-let seleccion = null, calendar;
-document.addEventListener('DOMContentLoaded', () => {
-    calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
-        initialView: 'timeGridWeek', locale: 'es', firstDay: 1, height: 'auto', nowIndicator: true,
-        headerToolbar: {left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listWeek'},
-        slotMinTime: '06:00:00', slotMaxTime: '24:00:00', editable: true, selectable: true, selectMirror: true,
-        events: {url: '/api/turnos/', extraParams: {sucursal: SUCURSAL},
-                 failure: () => aviso('No se pudieron cargar los turnos.', 'error')},
-        eventDidMount: info => { if (info.event.extendedProps.publicado) info.el.title = 'Publicado'; },
-        datesSet: cargarCobertura,
-        select: info => {
-            seleccion = info;
-            document.getElementById('modalRango').textContent =
-                info.start.toLocaleString('es-CL') + ' → ' + info.end.toLocaleString('es-CL');
-            document.getElementById('selTurno').value = info.allDay ? CATALOGO_DEFECTO : '';
-            const m = document.getElementById('modal'); m.classList.remove('hidden'); m.classList.add('flex');
-        },
-        eventDrop: guardarCambio, eventResize: guardarCambio,
-        eventClick: async info => {
-            if (!confirm('¿Eliminar el turno de ' + info.event.title + '?')) return;
-            const r = await api(`/api/turnos/${info.event.id}/`, 'DELETE');
-            if (r.ok) { info.event.remove(); aviso('Turno eliminado.', 'ok'); cargarCobertura(); }
-            else aviso(r.data.detalle || r.data.error || 'No se pudo eliminar.', 'error');
-        },
-    });
-    calendar.render();
+function periodo() {
+    const {currentStart, currentEnd} = calendar.view;
+    return {desde: fecha(currentStart), hasta: fecha(new Date(currentEnd.getTime() - 1)), sucursal: SUCURSAL};
+}
 
-    document.getElementById('btnCancelar').onclick = cerrarModal;
-    document.getElementById('btnGuardar').onclick = async () => {
-        const turno = document.getElementById('selTurno').value;
-        const body = {empleado_id: document.getElementById('selEmpleado').value, turno_id: turno || CATALOGO_DEFECTO};
-        if (turno) body.fecha_ejecucion = fecha(seleccion.start);
-        else { body.inicio = local(seleccion.start); body.fin = local(seleccion.end); }
-        const r = await api('/api/turnos/', 'POST', body);
-        cerrarModal();
-        if (r.ok) { calendar.refetchEvents(); cargarCobertura(); aviso('Turno asignado.', 'ok'); }
-        else aviso(`${r.data.error || 'Error'}: ${r.data.detalle || ''}`, 'error');
-    };
-    document.getElementById('btnPublicar').onclick = async () => {
-        const v = calendar.view, fin = new Date(v.activeEnd.getTime() - 1);
-        const r = await api('/api/publicar/', 'POST', {desde: fecha(v.activeStart), hasta: fecha(fin), sucursal: SUCURSAL});
-        if (r.ok) { aviso(r.data.mensaje, 'ok'); calendar.refetchEvents(); } else aviso(r.data.error || 'Error', 'error');
-    };
-});
+function mostrarCampos() {
+    const personalizado = !selectorTurno.value;
+    const catalogo = porId('camposCatalogo');
+    const horas = porId('camposPersonalizados');
+    catalogo.hidden = catalogo.disabled = personalizado;
+    horas.hidden = horas.disabled = !personalizado;
+}
 
-function cerrarModal() { const m = document.getElementById('modal'); m.classList.add('hidden'); m.classList.remove('flex'); calendar.unselect(); }
+function abrirModal(info) {
+    const dia = info ? info.startStr.slice(0, 10) : fecha(calendar.getDate());
+    const conHoras = info && !info.allDay;
+    porId('fechaTurno').value = dia;
+    porId('inicioTurno').value = conHoras ? info.startStr.slice(0, 16) : dia + 'T08:00';
+    porId('finTurno').value = conHoras ? info.endStr.slice(0, 16) : dia + 'T16:00';
+    selectorTurno.value = conHoras ? '' : CATALOGO_DEFECTO;
+    errorAsignacion.classList.add('hidden');
+    mostrarCampos();
+    modal.showModal();
+}
+
+function mostrarErrorAsignacion(texto) {
+    errorAsignacion.textContent = texto;
+    errorAsignacion.classList.remove('hidden');
+}
+
+async function asignar(event) {
+    event.preventDefault();
+    if (turnoGuardandose) return;
+    const turno = selectorTurno.value;
+    const body = {empleado_id: porId('selEmpleado').value, turno_id: turno || CATALOGO_DEFECTO};
+    if (turno) {
+        body.fecha_ejecucion = porId('fechaTurno').value;
+    } else {
+        body.inicio = porId('inicioTurno').value;
+        body.fin = porId('finTurno').value;
+        if (body.fin <= body.inicio) {
+            mostrarErrorAsignacion('El término debe ser posterior al inicio.');
+            return;
+        }
+    }
+    turnoGuardandose = guardar.disabled = true;
+    porId('btnCancelar').disabled = true;
+    errorAsignacion.classList.add('hidden');
+    const r = await api(RUTAS.turnos, 'POST', body);
+    turnoGuardandose = guardar.disabled = false;
+    porId('btnCancelar').disabled = false;
+    if (!r.ok) {
+        mostrarErrorAsignacion(mensajeError(r.data, 'No se pudo asignar el turno.'));
+        return;
+    }
+    modal.close();
+    const dia = (body.fecha_ejecucion || body.inicio).slice(0, 10);
+    const {desde, hasta} = periodo();
+    if (dia < desde || dia > hasta) calendar.gotoDate(dia);
+    calendar.refetchEvents();
+    cargarCobertura();
+    aviso('Turno asignado. Publícalo para que aparezca en el portal del colaborador.', 'ok');
+}
+
+async function publicarPeriodo() {
+    if (!confirm('¿Publicar los turnos del período visible para esta sucursal?')) return;
+    publicar.disabled = true;
+    const r = await api(RUTAS.publicar, 'POST', periodo());
+    publicar.disabled = false;
+    if (r.ok) {
+        aviso(r.data.mensaje, 'ok');
+        calendar.refetchEvents();
+    } else aviso(mensajeError(r.data, 'No se pudieron publicar los turnos.'), 'error');
+}
 
 async function guardarCambio(info) {
-    const r = await api(`/api/turnos/${info.event.id}/`, 'PATCH', {inicio: local(info.event.start), fin: local(info.event.end)});
+    const {id, startStr, endStr} = info.event;
+    const r = await api(`${RUTAS.turnos}${id}/`, 'PATCH', {inicio: startStr, fin: endStr});
     if (r.ok) { aviso('Turno actualizado.', 'ok'); cargarCobertura(); }
-    else { info.revert(); aviso(`${r.data.error || 'Error'}: ${r.data.detalle || ''}`, 'error'); }
+    else { info.revert(); aviso(mensajeError(r.data, 'No se pudo actualizar el turno.'), 'error'); }
 }
 
+async function eliminarTurno(info) {
+    if (!confirm('¿Eliminar el turno de ' + info.event.title + '?')) return;
+    const r = await api(`${RUTAS.turnos}${info.event.id}/`, 'DELETE');
+    if (r.ok) { info.event.remove(); aviso('Turno eliminado.', 'ok'); cargarCobertura(); }
+    else aviso(mensajeError(r.data, 'No se pudo eliminar el turno.'), 'error');
+}
+
+let consultaCobertura = 0;
 async function cargarCobertura() {
-    if (!calendar) return;
-    const v = calendar.view, fin = new Date(v.activeEnd.getTime() - 1);
-    const desde = fecha(v.activeStart), hasta = fecha(fin);
-    document.getElementById('btnCsv').href = `/reportes/turnos.csv?desde=${desde}&hasta=${hasta}&sucursal=${encodeURIComponent(SUCURSAL)}`;
-    const r = await api(`/api/cobertura/?desde=${desde}&hasta=${hasta}&sucursal=${encodeURIComponent(SUCURSAL)}`, 'GET');
-    const el = document.getElementById('cobertura');
+    const consulta = ++consultaCobertura;
+    const params = new URLSearchParams(periodo());
+    porId('btnCsv').href = `${RUTAS.csv}?${params}`;
+    const el = porId('cobertura');
+    el.textContent = 'Cargando…';
+    const r = await api(`${RUTAS.cobertura}?${params}`, 'GET');
+    if (consulta !== consultaCobertura) return;
     if (!r.ok) { el.textContent = 'No disponible.'; return; }
-    el.innerHTML = r.data.slice(0, 7).map(d => {
+    el.innerHTML = r.data.map(d => {
         const ok = d.estado === 'Completo';
         const dia = new Date(d.fecha + 'T12:00:00').toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit'});
         return `<div class="flex justify-between ${ok ? 'text-green-700' : 'text-red-700 font-semibold'}"><span>${dia}</span><span>${d.asignados}/${d.minimo} · ${d.estado}</span></div>`;
     }).join('');
 }
+
+document.addEventListener('DOMContentLoaded', () => {
+    if (!window.FullCalendar?.Luxon3 || !window.luxon) {
+        nuevo.disabled = true;
+        porId('cobertura').textContent = 'No disponible.';
+        aviso('No se pudo iniciar el calendario. Recarga la página para volver a intentarlo.', 'error');
+        return;
+    }
+    calendar = new FullCalendar.Calendar(porId('calendar'), {
+        initialView: 'timeGridWeek', locale: 'es', timeZone: ZONA, firstDay: 1, height: 660, nowIndicator: true,
+        headerToolbar: {left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listWeek'},
+        scrollTime: '07:00:00', editable: true, selectable: !nuevo.disabled, selectMirror: true,
+        eventAllow: (destino, evento) => calendar.view.type !== 'timeGridWeek' || !destino.allDay || evento.allDay,
+        events: {
+            url: RUTAS.turnos, extraParams: {sucursal: SUCURSAL},
+            success: () => { cargaFallida = false; },
+            failure: () => {
+                cargaFallida = true;
+                porId('sinTurnos').classList.add('hidden');
+                aviso('No se pudieron cargar los turnos.', 'error');
+            }
+        },
+        loading: cargando => {
+            cargandoTurnos = cargando;
+            porId('sinTurnos').classList.toggle('hidden', cargando || cargaFallida || calendar.getEvents().length > 0);
+        },
+        eventsSet: eventos => {
+            porId('sinTurnos').classList.toggle('hidden', cargandoTurnos || cargaFallida || eventos.length > 0);
+        },
+        eventDidMount: info => { info.el.title = info.event.extendedProps.publicado ? 'Publicado' : 'Por publicar'; },
+        datesSet: cargarCobertura,
+        select: abrirModal,
+        eventDrop: guardarCambio, eventResize: guardarCambio, eventClick: eliminarTurno,
+    });
+    calendar.render();
+    nuevo.onclick = () => abrirModal();
+    selectorTurno.onchange = mostrarCampos;
+    porId('formTurno').onsubmit = asignar;
+    porId('btnCancelar').onclick = () => modal.close();
+    modal.oncancel = event => { if (turnoGuardandose) event.preventDefault(); };
+    modal.onclose = () => calendar.unselect();
+    publicar.disabled = !SUCURSAL;
+    publicar.onclick = publicarPeriodo;
+    porId('btnCsv').classList.replace('hidden', 'block');
+});
 </script>
 </body>
 </html>

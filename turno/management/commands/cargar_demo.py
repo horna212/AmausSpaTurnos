@@ -4,7 +4,7 @@ Uso:  python manage.py cargar_demo                    (12 colaboradores, 4 seman
       python manage.py cargar_demo --colaboradores 282 (volumen real de Amaus SpA)
 """
 import random
-from datetime import timedelta
+from datetime import time, timedelta
 
 from django.contrib.auth.models import Group, User
 from django.core.management.base import BaseCommand
@@ -54,7 +54,8 @@ class Command(BaseCommand):
 
         cat = {}
         for cod, hi, hf in (('APERTURA', '08:00', '16:00'), ('INTERMEDIO', '11:00', '19:00'), ('CIERRE', '15:00', '23:00')):
-            cat[cod], _ = TurnoCatalogo.objects.get_or_create(codigo_turno=cod, defaults={'hora_inicio': hi, 'hora_fin': hf})
+            cat[cod], _ = TurnoCatalogo.objects.get_or_create(
+                codigo_turno=cod, defaults={'hora_inicio': time.fromisoformat(hi), 'hora_fin': time.fromisoformat(hf)})
 
         operario = Group.objects.get(name='Operario')
         empleados = []
@@ -75,22 +76,26 @@ class Command(BaseCommand):
 
         hoy = timezone.localdate()
         lunes = hoy - timedelta(days=hoy.weekday())
+        hasta = lunes + timedelta(weeks=o['semanas'])
         creados = rechazados = 0
         for emp in empleados:
-            if AsignacionTurno.objects.filter(empleado=emp).exists():
-                continue
             turno = random.choice(list(cat.values()))
+            fechas_ocupadas = set(AsignacionTurno.objects.filter(
+                empleado=emp, fecha_ejecucion__gte=lunes, fecha_ejecucion__lt=hasta
+            ).values_list('fecha_ejecucion', flat=True))
             for semana in range(o['semanas']):
                 dias = sorted(random.sample(range(6), DIAS_POR_JORNADA[emp.tipo_jornada]))
                 for d in dias:
                     fecha = lunes + timedelta(days=7 * semana + d)
+                    if fecha in fechas_ocupadas:
+                        continue
                     inicio, fin = S.rango_desde_catalogo(turno, fecha)
                     try:
                         S.asignar_turno('cargar_demo', emp, turno, inicio, fin)
                         creados += 1
                     except S.ErrorNegocio:
                         rechazados += 1
-        n = S.publicar_malla('cargar_demo', lunes, lunes + timedelta(days=13))
+        n = S.publicar_malla('cargar_demo', lunes, lunes + timedelta(days=13), empleados=empleados)
         self.stdout.write(self.style.SUCCESS(
             f'Listo: {len(empleados)} colaboradores, {creados} turnos creados, {rechazados} rechazados por el motor, '
             f'{n} publicados (2 semanas). Usuarios: admin / supervisor / {empleados[0].rut.lower()} — clave: {clave}'))
