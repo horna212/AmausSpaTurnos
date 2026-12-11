@@ -213,8 +213,10 @@ def exportar_csv(request):
 
 
 # ----------------------------------------------------------------------------- administración (RF-02, RNF-10)
-def _enviar_invitacion(request, user):
-    """Envía al colaborador el enlace para definir su contraseña. Devuelve el enlace."""
+def _enviar_invitacion(request, user, conexion=None):
+    """Envía al colaborador el enlace para definir su contraseña. Devuelve (enlace, enviado).
+    Si el servidor de correo falla, la cuenta igual queda creada y el administrador recibe el enlace para entregarlo."""
+    import logging
     from django.conf import settings
     from django.contrib.auth.tokens import default_token_generator
     from django.core.mail import send_mail
@@ -223,11 +225,15 @@ def _enviar_invitacion(request, user):
     from django.utils.http import urlsafe_base64_encode
     enlace = request.build_absolute_uri(reverse('activar-cuenta', args=[
         urlsafe_base64_encode(force_bytes(user.pk)), default_token_generator.make_token(user)]))
-    send_mail('Activa tu cuenta de Amaus Turnos',
-              f'Hola {user.first_name}:\n\nSe creó tu cuenta en Amaus Turnos. Tu usuario es tu RUT ({user.username}).\n'
-              f'Para crear tu contraseña, ingresa al siguiente enlace (vence en 72 horas y sirve una sola vez):\n\n{enlace}\n\n'
-              'Si no esperabas este correo, ignóralo.', settings.DEFAULT_FROM_EMAIL, [user.email])
-    return enlace
+    try:
+        send_mail('Activa tu cuenta de Amaus Turnos',
+                  f'Hola {user.first_name}:\n\nSe creó tu cuenta en Amaus Turnos. Tu usuario es tu RUT ({user.username}).\n'
+                  f'Para crear tu contraseña, ingresa al siguiente enlace (vence en 72 horas y sirve una sola vez):\n\n{enlace}\n\n'
+                  'Si no esperabas este correo, ignóralo.', settings.DEFAULT_FROM_EMAIL, [user.email], connection=conexion)
+    except Exception:  # servidor de correo caído, credenciales erróneas o sin internet
+        logging.getLogger(__name__).exception('No se pudo enviar la invitación a %s', user.email)
+        return enlace, False
+    return enlace, True
 
 
 def _informar_acceso(request, empleado, user, clave, metodo):
@@ -237,10 +243,11 @@ def _informar_acceso(request, empleado, user, clave, metodo):
     if metodo == 'temporal':
         dato['clave'] = clave
     else:
-        enlace = _enviar_invitacion(request, user)
+        enlace, enviado = _enviar_invitacion(request, user)
         dato['email'] = user.email
-        if settings.DEBUG:
-            dato['enlace'] = enlace  # solo en desarrollo, donde los correos no salen del servidor
+        dato['enviado'] = enviado
+        if settings.DEBUG or not enviado:
+            dato['enlace'] = enlace  # en desarrollo o si el correo falló, para entregarlo de otra forma
     request.session['acceso_generado'] = dato
 
 
@@ -311,7 +318,9 @@ def panel_administrador(request):
         return redirect('panel-administrador')
 
     vista = 'colaboradores' if form_crear.is_bound else request.GET.get('vista', 'colaboradores')
-    ctx = {'vista': vista, 'acceso_generado': request.session.pop('acceso_generado', None), 'form_crear': form_crear}
+    ctx = {'vista': vista, 'acceso_generado': request.session.pop('acceso_generado', None), 'form_crear': form_crear,
+           'importacion': request.session.get('importacion'),
+           'importacion_resultado': request.session.pop('importacion_resultado', None)}
     if vista == 'catalogo':
         ctx['catalogo'] = TurnoCatalogo.objects.all()
         ctx['reglas'] = [{'r': r, 'limites': S.LIMITES_REGLAS.get(r.codigo, (0, 999, False))}
@@ -390,6 +399,76 @@ def editar_regla(request, pk):
         except S.ErrorNegocio as e:
             messages.error(request, e.mensaje)
     return redirect('/administrador/?vista=catalogo#reglas')
+
+
+# ----------------------------------------------------------------------------- importación de colaboradores
+@rol_requerido('Administrador')
+def plantilla_importacion(request):
+    from .importacion import plantilla
+    r = HttpResponse(plantilla(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+    r['Content-Disposition'] = 'attachment; filename="plantilla-colaboradores.xlsx"'
+    return r
+
+
+@rol_requerido('Administrador')
+def importar_colaboradores(request):
+    """Paso 1 (revisar): lee la planilla y guarda la vista previa en la sesión, sin crear nada.
+    Paso 2 (confirmar): crea las fichas válidas con su cuenta y envía las invitaciones."""
+    from django.core.mail import get_connection
+    from . import importacion as I
+    volver = redirect('/administrador/?vista=colaboradores')
+    if request.method != 'POST':
+        return volver
+    accion = request.POST.get('action')
+    if accion == 'cancelar':
+        request.session.pop('importacion', None)
+        return volver
+    if accion == 'revisar':
+        try:
+            filas = I.leer(request.FILES.get('archivo'))
+        except S.ErrorNegocio as e:
+            messages.error(request, e.mensaje)
+            return volver
+        validas, errores = I.revisar(filas)
+        request.session['importacion'] = {'archivo': request.FILES['archivo'].name[:80], 'validas': validas, 'errores': errores}
+        return volver
+    if accion != 'confirmar':
+        return volver
+    previa = request.session.pop('importacion', None)
+    if not previa:
+        messages.error(request, 'La revisión expiró. Vuelva a cargar la planilla.')
+        return volver
+    creados, fallidos = [], []
+    conexion = get_connection()  # una sola conexión al servidor de correo para todas las invitaciones
+    for fila in previa['validas']:
+        form = I.formulario(fila['valores'])
+        if not form.is_valid():  # alguien pudo registrar el mismo RUT entre la revisión y la confirmación
+            fallidos.append({'fila': fila['fila'], 'nombre': fila['nombre'], 'error': ' '.join(e for l in form.errors.values() for e in l)})
+            continue
+        metodo, rol = form.cleaned_data['metodo'], form.cleaned_data['rol']
+        try:
+            with transaction.atomic():
+                empleado = form.save()
+                datos = {c: form.cleaned_data[c] for c in ('rut', 'nombre_completo', 'sucursal', 'cargo_operativo', 'tipo_jornada', 'email')}
+                S.registrar(request.user, 'CREAR_COLABORADOR', None, {**datos, 'rol': rol, 'metodo': metodo, 'origen': 'importación'})
+                user, clave = S.preparar_acceso(request.user, empleado, rol, metodo)
+        except (IntegrityError, S.ErrorNegocio) as e:
+            fallidos.append({'fila': fila['fila'], 'nombre': fila['nombre'], 'error': getattr(e, 'mensaje', 'Ya existe un colaborador o una cuenta con este RUT.')})
+            continue
+        dato = {'nombre': empleado.nombre_completo, 'usuario': user.username, 'metodo': metodo}
+        if metodo == 'temporal':
+            dato['clave'] = clave
+        else:
+            from django.conf import settings
+            enlace, enviado = _enviar_invitacion(request, user, conexion)
+            dato.update(email=user.email, enviado=enviado)
+            if settings.DEBUG or not enviado:
+                dato['enlace'] = enlace
+        creados.append(dato)
+    S.registrar(request.user, 'IMPORTAR_COLABORADORES', None,
+                {'archivo': previa['archivo'], 'creados': len(creados), 'con_error': len(previa['errores']) + len(fallidos)})
+    request.session['importacion_resultado'] = {'creados': creados, 'fallidos': fallidos}
+    return volver
 
 
 # ----------------------------------------------------------------------------- apariencia: diseños de marca

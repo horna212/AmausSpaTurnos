@@ -25,7 +25,9 @@
         {% else %}
         <header class="bg-blue-900 text-white shadow-md p-4 lg:px-8 flex flex-wrap gap-3 justify-between items-center sticky top-0 z-10">
             <div class="flex items-center gap-2">{% include 'turno/_boton_menu.html' %}<h2 class="text-xl font-semibold">Colaboradores</h2></div>
-            <button onclick="abrir('modalCrear'); document.getElementById('id_rut').focus()" class="sm:order-last bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-2 rounded-lg shadow-sm font-medium" aria-label="Nuevo colaborador">+ <span class="hidden sm:inline">Nuevo colaborador</span><span class="sm:hidden">Nuevo</span></button>
+            <div class="sm:order-last flex gap-2">
+            <button type="button" onclick="abrir('modalImportar')" class="bg-white/10 hover:bg-white/20 border border-white/40 px-3 py-2 rounded-lg font-medium inline-flex items-center gap-1" aria-label="Importar colaboradores desde una planilla">{% include 'turno/_icono.html' with nombre='subir' clase='w-5 h-5' %}<span class="hidden sm:inline">Importar</span></button>
+            <button onclick="abrir('modalCrear'); document.getElementById('id_rut').focus()" class="bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-2 rounded-lg shadow-sm font-medium" aria-label="Nuevo colaborador">+ <span class="hidden sm:inline">Nuevo colaborador</span><span class="sm:hidden">Nuevo</span></button></div>
             <form method="get" class="flex w-full sm:w-auto sm:flex-1 sm:max-w-md sm:ml-auto"><input type="hidden" name="vista" value="colaboradores">
                 <input name="q" value="{{ q }}" type="search" placeholder="Buscar por nombre, RUT, sucursal o cargo" aria-label="Buscar colaborador" class="flex-1 min-w-0 px-3 py-2 border rounded-l-lg text-sm bg-white text-gray-800">
                 <button class="px-3 border border-l-0 rounded-r-lg bg-gray-50 text-gray-800 text-sm">Buscar</button></form>
@@ -44,13 +46,51 @@
                 <p class="my-2"><code class="text-lg font-mono bg-white text-gray-900 px-3 py-1 rounded border select-all">{{ acceso_generado.clave }}</code></p>
                 <p>Entréguela personalmente. Se mostrará solo esta vez y el sistema le pedirá cambiarla al primer ingreso.</p>
                 {% else %}
+                {% if acceso_generado.enviado is False %}
+                <p class="font-semibold">No se pudo enviar el correo a {{ acceso_generado.email }}</p>
+                <p>La cuenta quedó creada. Revise la configuración del correo o entregue este enlace a {{ acceso_generado.nombre }} por otro medio (vence en 72 horas y sirve una sola vez):</p>
+                <p class="mt-2"><code class="text-xs break-all bg-white text-gray-900 px-2 py-1 rounded border select-all">{{ acceso_generado.enlace }}</code></p>
+                {% else %}
                 <p class="font-semibold">Invitación enviada a {{ acceso_generado.email }}</p>
                 <p>{{ acceso_generado.nombre }} recibirá un enlace para crear su contraseña (vence en 72 horas). Su usuario es {{ acceso_generado.usuario }}.</p>
                 {% if acceso_generado.enlace %}<p class="mt-2 text-xs break-all">Modo desarrollo (el correo no sale del servidor): <a class="underline" href="{{ acceso_generado.enlace }}">{{ acceso_generado.enlace }}</a></p>{% endif %}
                 {% endif %}
+                {% endif %}
             </div>
             {% endif %}
 
+        {% if importacion_resultado %}
+            <section class="mb-6 bg-white rounded-xl shadow-sm border p-4 text-sm" aria-labelledby="tituloResultado">
+                <h3 id="tituloResultado" class="font-semibold text-base mb-1">Importación terminada: {{ importacion_resultado.creados|length }} colaborador{{ importacion_resultado.creados|length|pluralize:"es" }} creado{{ importacion_resultado.creados|length|pluralize }}</h3>
+                <p class="text-gray-500 mb-3">Las contraseñas temporales se muestran <strong>solo esta vez</strong>: anótelas o entréguelas antes de salir de esta página.</p>
+                <div class="overflow-x-auto"><table class="w-full text-left">
+                    <thead class="text-gray-500 border-b"><tr><th class="py-2 pr-3">Colaborador</th><th class="py-2 pr-3">Usuario</th><th class="py-2">Acceso</th></tr></thead>
+                    <tbody class="divide-y">{% for c in importacion_resultado.creados %}<tr>
+                        <td class="py-2 pr-3">{{ c.nombre }}</td><td class="py-2 pr-3 font-mono">{{ c.usuario }}</td>
+                        <td class="py-2">{% if c.metodo == 'temporal' %}Contraseña temporal: <code class="font-mono bg-yellow-50 text-gray-900 px-2 py-0.5 rounded border select-all">{{ c.clave }}</code>
+                        {% elif c.enviado %}<span class="text-green-700">Invitación enviada a {{ c.email }}</span>{% if c.enlace %}<span class="block text-xs text-gray-500 break-all">Modo desarrollo: {{ c.enlace }}</span>{% endif %}
+                        {% else %}<span class="text-red-700">No se pudo enviar el correo a {{ c.email }}.</span> <span class="block text-xs break-all">Entregue este enlace: <code class="select-all">{{ c.enlace }}</code></span>{% endif %}</td>
+                    </tr>{% endfor %}</tbody></table></div>
+                {% if importacion_resultado.fallidos %}<div class="mt-3 p-3 rounded-lg bg-red-50 text-red-800"><p class="font-semibold">No se crearon:</p>
+                    <ul class="list-disc ml-5">{% for f in importacion_resultado.fallidos %}<li>Fila {{ f.fila }} ({{ f.nombre }}): {{ f.error }}</li>{% endfor %}</ul></div>{% endif %}
+            </section>
+        {% endif %}
+        {% if importacion and vista == 'colaboradores' %}
+            <section class="mb-6 bg-white rounded-xl shadow-sm border p-4 text-sm" aria-labelledby="tituloPrevia">
+                <h3 id="tituloPrevia" class="font-semibold text-base mb-1">Revisión de «{{ importacion.archivo }}»</h3>
+                <p class="text-gray-600 mb-3">{{ importacion.validas|length }} fila{{ importacion.validas|length|pluralize }} lista{{ importacion.validas|length|pluralize }} para crear{% if importacion.errores %} y {{ importacion.errores|length }} con errores, que no se crearán. Corríjalas en la planilla y vuelva a cargarla si quiere incluirlas{% endif %}. Todavía no se ha guardado nada.</p>
+                {% if importacion.errores %}<div class="mb-3 p-3 rounded-lg bg-red-50 text-red-800"><p class="font-semibold mb-1">Filas con errores</p>
+                    <ul class="list-disc ml-5">{% for e in importacion.errores %}<li>Fila {{ e.fila }}{% if e.nombre %} ({{ e.nombre }}){% endif %}: {{ e.errores|join:" " }}</li>{% endfor %}</ul></div>{% endif %}
+                {% if importacion.validas %}<div class="overflow-x-auto max-h-80 overflow-y-auto border rounded-lg"><table class="w-full text-left">
+                    <thead class="text-gray-500 bg-gray-50 sticky top-0"><tr><th class="p-2">Fila</th><th class="p-2">RUT</th><th class="p-2">Nombre</th><th class="p-2">Sucursal</th><th class="p-2">Cargo</th><th class="p-2">Jornada</th><th class="p-2">Rol</th><th class="p-2">Acceso</th></tr></thead>
+                    <tbody class="divide-y">{% for v in importacion.validas %}<tr><td class="p-2 text-gray-500">{{ v.fila }}</td><td class="p-2 font-mono">{{ v.rut }}</td><td class="p-2">{{ v.nombre }}</td><td class="p-2">{{ v.sucursal }}</td><td class="p-2">{{ v.cargo }}</td><td class="p-2">{{ v.jornada }}</td><td class="p-2">{{ v.rol }}</td><td class="p-2">{{ v.metodo }}{% if v.correo %}<span class="block text-xs text-gray-500">{{ v.correo }}</span>{% endif %}</td></tr>{% endfor %}</tbody>
+                </table></div>{% endif %}
+                <div class="mt-3 flex flex-wrap gap-2 justify-end">
+                    <form method="post" action="{% url 'importar-colaboradores' %}">{% csrf_token %}<input type="hidden" name="action" value="cancelar"><button class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button></form>
+                    {% if importacion.validas %}<form method="post" action="{% url 'importar-colaboradores' %}" onsubmit="const b=this.querySelector('button'); b.disabled=true; b.textContent='Importando…';">{% csrf_token %}<input type="hidden" name="action" value="confirmar"><button class="px-4 py-2 bg-blue-600 text-white rounded-lg">Importar {{ importacion.validas|length }} colaborador{{ importacion.validas|length|pluralize:"es" }}</button></form>{% endif %}
+                </div>
+            </section>
+        {% endif %}
         {% if vista == 'catalogo' %}
             <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 text-sm items-start">
                 <section class="bg-white rounded-xl shadow-sm border p-4 min-w-0">
@@ -344,6 +384,29 @@
     </main>
 
     <!-- MODAL DE CREACIÓN -->
+    <div id="modalImportar" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-stretch sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="tituloImportar">
+        <div class="bg-white w-full sm:max-w-lg sm:rounded-xl shadow-2xl overflow-y-auto max-h-screen sm:max-h-[90vh]">
+            <div class="bg-gray-50 px-6 py-4 border-b flex justify-between items-center">
+                <h3 id="tituloImportar" class="text-lg font-bold text-gray-800">Importar colaboradores</h3>
+                <button type="button" onclick="cerrar('modalImportar')" class="text-gray-400 text-2xl font-bold" aria-label="Cerrar">&times;</button>
+            </div>
+            <form method="post" action="{% url 'importar-colaboradores' %}" enctype="multipart/form-data" class="p-6 space-y-4 text-sm">{% csrf_token %}
+                <input type="hidden" name="action" value="revisar">
+                <ol class="list-decimal ml-5 space-y-1 text-gray-700">
+                    <li>Descargue la plantilla y complete una fila por colaborador: RUT, nombre, sucursal, cargo, jornada (FT, PT30 o PT20), correo y rol (Operario o Supervisor).</li>
+                    <li>Con correo, el colaborador recibe una invitación para crear su contraseña; sin correo, se genera una contraseña temporal.</li>
+                    <li>Cargue la planilla: primero verá una revisión y nada se guarda hasta que confirme.</li>
+                </ol>
+                <a href="{% url 'plantilla-importacion' %}" class="inline-flex items-center gap-2 px-3 py-2 border rounded-lg hover:bg-gray-50">{% include 'turno/_icono.html' with nombre='bajar' clase='w-5 h-5' %} Descargar plantilla (.xlsx)</a>
+                <label class="block">Planilla Excel (.xlsx) o CSV
+                    <input type="file" name="archivo" required accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" class="block w-full mt-1 text-xs"></label>
+                <div class="flex justify-end gap-2">
+                    <button type="button" onclick="cerrar('modalImportar')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
+                    <button class="px-4 py-2 bg-blue-600 text-white rounded-lg">Revisar planilla</button>
+                </div>
+            </form>
+        </div>
+    </div>
     <div id="modalCrear" class="fixed inset-0 bg-black bg-opacity-50 z-50 {% if not form_crear.is_bound %}hidden{% endif %} flex items-stretch sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="tituloAlta">
         <div class="bg-white w-full sm:max-w-lg sm:rounded-xl shadow-2xl overflow-y-auto max-h-screen sm:max-h-[90vh]">
             <div class="bg-gray-50 px-6 py-4 border-b flex justify-between items-center sticky top-0 z-10">
@@ -524,7 +587,7 @@
             previa.classList.toggle('dark-previa', dModo.value === 'oscuro');
             pinta();
         })();
-        document.addEventListener('keydown', e => { if (e.key === 'Escape') ['modalCrear', 'modalEditar', 'modalAcceso'].forEach(cerrar); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') ['modalCrear', 'modalEditar', 'modalAcceso', 'modalImportar'].forEach(cerrar); });
         document.querySelector('#modalCrear [aria-invalid="true"]')?.focus();
     </script>
 </body>

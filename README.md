@@ -354,6 +354,101 @@ con "contraseña de aplicación") y recrea los contenedores.
 
 
 --------------------------------------------------------------
+IMPORTAR MUCHOS COLABORADORES A LA VEZ
+--------------------------------------------------------------
+
+En Colaboradores, botón "Importar":
+
+   1. "Descargar plantilla (.xlsx)" y completar una fila por persona:
+      RUT, Nombre completo, Sucursal, Cargo, Jornada (FT, PT30 o PT20),
+      Correo y Rol (Operario o Supervisor; vacío = Operario).
+      También sirve un CSV con esas columnas (separado por ; o ,).
+   2. Cargar la planilla y presionar "Revisar planilla". Se muestra
+      qué filas se crearán y cuáles tienen errores (RUT inválido o
+      repetido, jornada desconocida, etc.). Todavía no se guarda nada.
+   3. "Importar N colaboradores". Con correo, cada persona recibe su
+      invitación; sin correo, se muestra su contraseña temporal UNA
+      sola vez en pantalla (anótela antes de salir).
+
+Si el correo falla, la cuenta igual se crea y la pantalla muestra el
+enlace de activación para entregarlo por otro medio.
+
+Después de actualizar el código con esta función hay que reconstruir
+la imagen, porque se agregó la librería openpyxl:
+
+      docker compose up -d --build
+
+
+--------------------------------------------------------------
+PRUEBA REAL CON PERSONAS (por ejemplo, 10 participantes)
+--------------------------------------------------------------
+
+A) ANTES DEL DÍA DE LA PRUEBA
+
+   1. Partir con una base limpia (se borran los datos de demostración):
+         docker compose down -v
+         docker compose up -d --build
+         docker compose exec web python manage.py migrate
+      NO ejecutar cargar_demo.
+
+   2. Crear su propio administrador (con una clave que solo usted
+      conozca):
+         docker compose exec web python manage.py createsuperuser
+
+   3. Configurar el correo en el .env (ver CORREO PARA LAS
+      INVITACIONES) y recrear los contenedores:
+         docker compose up -d --force-recreate
+
+   4. Elegir cómo se conectarán las personas (ver PROBAR DESDE EL
+      TELÉFONO O LA TABLETA):
+      - Todos en el mismo Wi-Fi  -> opción A, con la IP del PC.
+      - Cada uno desde su casa    -> opción B (túnel HTTPS). Mantenga
+        el túnel abierto durante toda la prueba: si se reinicia, la
+        dirección cambia y los enlaces de invitación ya enviados dejan
+        de servir.
+      - Prueba de varios días     -> desplegar en un servidor (manual
+        de instalación, sección 3.5).
+      Agregue esa dirección a ALLOWED_HOSTS y CSRF_TRUSTED_ORIGINS, y
+      si es pública ponga DEBUG=False.
+
+   5. Revisar que todo esté listo (y enviarse un correo de prueba):
+         docker compose exec web python manage.py revisar_prueba --correo su@correo.cl
+      Debe terminar con "Todo listo para la prueba".
+
+B) PREPARAR A LOS PARTICIPANTES
+
+   6. Ingresar a la plataforma POR LA MISMA DIRECCIÓN que usarán los
+      participantes (IP o túnel, no localhost): el enlace de los
+      correos se arma con esa dirección.
+   7. En Turnos y reglas, revisar el catálogo de turnos y las reglas.
+   8. En Colaboradores > Importar, cargar la planilla con los 10
+      participantes (1 o 2 como Supervisor, el resto Operario) y
+      confirmar. Cada uno recibe su invitación (vence en 72 horas).
+
+C) DURANTE LA PRUEBA
+
+   9. Cada participante abre el correo, crea su contraseña y agrega la
+      plataforma a la pantalla de inicio del teléfono.
+  10. El supervisor arma y publica la semana; los operarios revisan
+      sus turnos, piden una permuta y responden las que reciben; el
+      supervisor aprueba o rechaza.
+  11. Seguir el avance en Historial de auditoría (quién activó su
+      cuenta, qué se publicó, qué permutas se resolvieron).
+  12. Si alguien no recibió el correo o venció el enlace: en
+      Colaboradores, "Restablecer acceso" de esa persona -> nueva invitación o
+      contraseña temporal.
+
+D) AL TERMINAR
+
+  13. Pedir a los participantes que respondan una encuesta breve
+      (facilidad de uso de 1 a 5, qué les costó, qué cambiarían).
+  14. Exportar la malla (Planificación > Acciones > Exportar CSV) y
+      revisar la auditoría para el informe.
+  15. Cerrar el túnel (Ctrl+C) y, si los datos ya no se necesitan,
+      desactivar a los participantes en Colaboradores.
+
+
+--------------------------------------------------------------
 SOLUCIÓN DE PROBLEMAS
 ------------------------------------------
 
