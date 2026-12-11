@@ -1,0 +1,2 @@
+{# Logo y nombre de la marca aplicada. Variables opcionales: tam (clases del logo) #}
+{% if marca.logo %}<img src="{{ marca.logo }}" alt="Logo de {{ empresa_app|default:nombre_app }}" class="{{ tam|default:'h-8 w-auto max-w-[6rem]' }} rounded object-contain flex-shrink-0">{% endif %}

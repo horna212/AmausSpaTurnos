@@ -3,7 +3,7 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-    <title>Amaus - {% block titulo %}Portal{% endblock %}</title>
+    <title>{{ nombre_app }} - {% block titulo %}Portal{% endblock %}</title>
     <script src="https://cdn.tailwindcss.com"></script>
     {% include 'turno/_tema_head.html' %}
     <meta name="theme-color" content="#1e40af">
@@ -13,7 +13,7 @@
 {# Marco de la app del colaborador: ancho completo en el celular y una columna más amplia en tableta #}
 <div class="mx-auto w-full max-w-md md:max-w-3xl bg-white min-h-screen md:shadow-lg flex flex-col">
     <header class="bg-blue-800 text-white px-4 py-3 shadow-md flex justify-between items-center sticky top-0 z-20">
-        <a href="{% url 'portal-movil' %}" class="text-xl font-bold">Amaus Turnos</a>
+        <a href="{% url 'portal-movil' %}" class="flex items-center gap-2 text-xl font-bold min-w-0">{% include 'turno/_logo.html' %}<span class="truncate">{{ nombre_app }}</span></a>
         <div class="flex items-center gap-1">{% include 'turno/_menu_usuario.html' %}</div>
     </header>
 

@@ -2,9 +2,10 @@
 <div id="fondoMenu" onclick="cerrarMenuMovil()" class="hidden fixed inset-0 bg-black/50 z-40" aria-hidden="true"></div>
 <aside id="barra" aria-label="Menú principal" class="w-64 bg-gray-900 text-white flex flex-col shadow-lg z-20 flex-shrink-0 transition-all duration-200 h-screen">
     <div class="p-4 border-b border-gray-800 flex items-start gap-2">
-        <div class="etiqueta flex-1 min-w-0 pl-2 pt-1">
-            <h1 class="text-2xl font-bold text-blue-400">{% if 'Administrador' in roles_usuario %}Amaus Admin{% else %}Amaus Turnos{% endif %}</h1>
-            <p class="text-xs text-gray-400 mt-1 truncate">{{ request.user.get_full_name|default:request.user.username }}</p>
+        <div class="etiqueta flex-1 min-w-0 pl-1 pt-1">
+            <div class="flex items-center gap-2 min-w-0">{% include 'turno/_logo.html' %}
+                <h1 class="text-xl font-bold text-blue-400 truncate" title="{{ nombre_app }}">{{ nombre_app }}</h1></div>
+            <p class="text-xs text-gray-400 mt-1 truncate">{% if 'Administrador' in roles_usuario %}Administración · {% endif %}{{ request.user.get_full_name|default:request.user.username }}</p>
         </div>
         <button type="button" onclick="cerrarMenuMovil()" class="md:hidden w-9 h-9 flex items-center justify-center rounded-lg hover:bg-gray-800 text-gray-300 text-2xl" aria-label="Cerrar menú">&times;</button>
         <button id="btnBarra" type="button" onclick="alternarBarra()" aria-expanded="true" aria-controls="barra"
@@ -18,6 +19,7 @@
         <a href="{% url 'panel-administrador' %}?vista=colaboradores" {% if activo == 'colaboradores' %}aria-current="page"{% endif %} title="Colaboradores" class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'colaboradores' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='colaboradores' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Colaboradores</span></a>
         <a href="{% url 'panel-administrador' %}?vista=catalogo" {% if activo == 'catalogo' %}aria-current="page"{% endif %} title="Turnos y reglas" class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'catalogo' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='reloj' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Turnos y reglas</span></a>
         <a href="{% url 'panel-administrador' %}?vista=auditoria" {% if activo == 'auditoria' %}aria-current="page"{% endif %} title="Historial de auditoría" class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'auditoria' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='historial' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Historial de auditoría</span></a>
+        <a href="{% url 'panel-administrador' %}?vista=apariencia" {% if activo == 'apariencia' %}aria-current="page"{% endif %} title="Apariencia" class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'apariencia' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='paleta' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Apariencia</span></a>
         {% endif %}
         <a href="{% url 'panel-supervisor' %}" {% if activo == 'planificacion' %}aria-current="page"{% endif %} title="Planificación" class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'planificacion' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='calendario' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Planificación</span></a>
     </nav>

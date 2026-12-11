@@ -32,6 +32,12 @@ ACCIONES = {
     'DESACTIVAR_TURNO_CATALOGO': ('Desactivó un turno del catálogo', '🕒', 'configuracion'),
     'ELIMINAR_TURNO_CATALOGO': ('Eliminó un turno del catálogo', '🕒', 'configuracion'),
     'EDITAR_REGLA': ('Cambió una regla normativa', '⚖️', 'configuracion'),
+    'CREAR_DISENO': ('Creó un diseño de marca', '🎨', 'configuracion'),
+    'EDITAR_DISENO': ('Editó un diseño de marca', '🎨', 'configuracion'),
+    'IMPORTAR_DISENO': ('Cargó un diseño de marca', '🎨', 'configuracion'),
+    'APLICAR_DISENO': ('Aplicó un diseño de marca', '🎨', 'configuracion'),
+    'RESTAURAR_DISENO': ('Volvió al diseño original', '🎨', 'configuracion'),
+    'ELIMINAR_DISENO': ('Eliminó un diseño de marca', '🎨', 'configuracion'),
 }
 CATEGORIAS = {
     'planificacion': ('Planificación', 'bg-blue-100 text-blue-800'),
@@ -54,7 +60,9 @@ CAMPOS = {'empleado': 'Colaborador', 'colaborador': 'Colaborador', 'turno': 'Tur
           'cargo_operativo': 'Cargo', 'tipo_jornada': 'Jornada', 'estado_activo': 'Estado', 'email': 'Correo',
           'codigo': 'Código', 'horario': 'Horario', 'valor': 'Valor', 'fuente': 'Fuente', 'activo': 'Activo', 'metodo': 'Método',
           'rol': 'Rol', 'desde': 'Desde', 'hasta': 'Hasta', 'turnos': 'Turnos', 'receptor': 'Compañero',
-          'estado': 'Estado', 'motivo': 'Motivo', 'minutos': 'Minutos de bloqueo', 'cuenta': 'Cuenta'}
+          'estado': 'Estado', 'motivo': 'Motivo', 'minutos': 'Minutos de bloqueo', 'cuenta': 'Cuenta',
+          'nombre': 'Nombre', 'nombre_app': 'Nombre de la app', 'empresa': 'Empresa', 'color_primario': 'Color principal',
+          'color_acento': 'Color de acento', 'color_menu': 'Color del menú', 'modo': 'Modo de color', 'logo': 'Logo'}
 OCULTOS = {'id', 'solicitud'}
 ORDEN = ['empleado', 'colaborador', 'rut', 'nombre_completo', 'receptor', 'turno', 'horario', 'codigo', 'valor', 'fuente',
          'sucursal', 'cargo_operativo', 'tipo_jornada', 'email', 'estado_activo', 'estado', 'motivo', 'desde', 'hasta',

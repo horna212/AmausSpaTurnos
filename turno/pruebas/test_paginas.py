@@ -15,6 +15,6 @@ def test_paginas_operario(client, empleado, url):
     client.force_login(empleado.usuario)
     assert client.get(url).status_code == 200
 
-def test_login_y_activar_invalido(client):
+def test_login_y_activar_invalido(client, db):
     assert client.get('/login/').status_code == 200
     assert client.get('/activar/xx/yy/').status_code == 400

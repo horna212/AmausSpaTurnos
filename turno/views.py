@@ -317,6 +317,14 @@ def panel_administrador(request):
         ctx['reglas'] = [{'r': r, 'limites': S.LIMITES_REGLAS.get(r.codigo, (0, 999, False))}
                          for r in ReglaNormativa.objects.order_by('codigo')]
         ctx['en_uso'] = set(AsignacionTurno.objects.values_list('turno_id', flat=True).distinct())
+    elif vista == 'apariencia':
+        from .models import Marca
+        from . import marcas as MK
+        disenos = list(Marca.objects.all())
+        ctx['disenos'] = [{'m': m, 'texto': MK.texto_para(m.color_primario)} for m in disenos]
+        ctx['editando'] = next((m for m in disenos if str(m.pk) == request.GET.get('editar')), None)
+        ctx['nuevo'] = request.GET.get('nuevo') == '1'
+        ctx['modos'] = Marca.MODOS
     elif vista == 'auditoria':
         from django.core.paginator import Paginator
         from urllib.parse import urlencode
@@ -382,3 +390,64 @@ def editar_regla(request, pk):
         except S.ErrorNegocio as e:
             messages.error(request, e.mensaje)
     return redirect('/administrador/?vista=catalogo#reglas')
+
+
+# ----------------------------------------------------------------------------- apariencia: diseños de marca
+@rol_requerido('Administrador')
+def disenos_marca(request):
+    """Crear, editar, aplicar, cargar (JSON), eliminar diseños y volver al diseño original."""
+    from .models import Marca
+    from . import marcas as MK
+    destino = '/administrador/?vista=apariencia'
+    if request.method != 'POST':
+        return redirect(destino)
+    accion = request.POST.get('action')
+    marca = get_object_or_404(Marca, pk=request.POST['id']) if request.POST.get('id') else None
+    try:
+        if accion in ('crear', 'editar'):
+            archivo = request.FILES.get('logo')
+            m = MK.guardar(request.user, request.POST, archivo.read(MK.MAX_LOGO + 1) if archivo else None,
+                           marca if accion == 'editar' else None, quitar_logo=request.POST.get('quitar_logo') == '1')
+            if request.POST.get('aplicar') == '1':
+                MK.aplicar(request.user, m)
+            messages.success(request, f'Diseño «{m.nombre}» guardado' + (' y aplicado.' if request.POST.get('aplicar') == '1' else '.'))
+        elif accion == 'aplicar' and marca:
+            MK.aplicar(request.user, marca)
+            messages.success(request, f'Diseño «{marca.nombre}» aplicado en toda la plataforma.')
+        elif accion == 'original':
+            MK.aplicar(request.user, None)
+            messages.success(request, 'Se restauró el diseño original de Amaus.')
+        elif accion == 'eliminar' and marca:
+            MK.eliminar(request.user, marca)
+            messages.success(request, 'Diseño eliminado.')
+        elif accion == 'importar':
+            archivo = request.FILES.get('archivo')
+            if not archivo:
+                raise S.ErrorNegocio('Seleccione un archivo de diseño (.json).', 'VALIDACION')
+            m = MK.importar(request.user, archivo.read(MK.MAX_ARCHIVO + 1), aplicar_ahora=request.POST.get('aplicar') == '1')
+            messages.success(request, f'Diseño «{m.nombre}» cargado' + (' y aplicado.' if m.activa else '.'))
+        elif accion == 'ejemplos':
+            import pathlib
+            n = 0
+            for ruta in sorted((pathlib.Path(__file__).parent / 'disenos_ejemplo').glob('*.json')):
+                MK.importar(request.user, ruta.read_bytes())
+                n += 1
+            messages.success(request, f'Se agregaron {n} diseños de ejemplo.')
+    except S.ErrorNegocio as e:
+        messages.error(request, e.mensaje)
+        if accion in ('crear', 'editar'):
+            return redirect(destino + (f'&editar={marca.pk}' if marca else '&nuevo=1'))
+    return redirect(destino)
+
+
+@rol_requerido('Administrador')
+def exportar_diseno(request, pk):
+    """Descarga el diseño como archivo JSON para llevarlo a otra instalación o compartirlo."""
+    import json
+    from django.utils.text import slugify
+    from .models import Marca
+    from . import marcas as MK
+    m = get_object_or_404(Marca, pk=pk)
+    resp = HttpResponse(json.dumps(MK.exportar(m), ensure_ascii=False, indent=2), content_type='application/json; charset=utf-8')
+    resp['Content-Disposition'] = f'attachment; filename="diseno-{slugify(m.nombre) or m.pk}.json"'
+    return resp

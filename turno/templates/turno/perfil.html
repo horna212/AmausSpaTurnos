@@ -23,10 +23,11 @@
 
 <section class="bg-white rounded-xl shadow-sm border p-4 mb-4">
     <h2 class="font-semibold mb-3">Apariencia</h2>
-    <form method="post" class="space-y-2 text-sm">{% csrf_token %}
+    {% if tema_forzado %}<p class="text-sm text-gray-600 mb-2">El diseño de {{ empresa_app|default:nombre_app }} usa siempre el modo {{ tema_forzado }}. Su elección se aplicará cuando se use otro diseño.</p>{% endif %}
+    <form method="post" class="space-y-2 text-sm {% if tema_forzado %}opacity-60{% endif %}">{% csrf_token %}
         {% for valor, nombre in perfil.TEMAS %}
         <label class="flex items-center gap-3 p-2 rounded-lg border cursor-pointer {% if perfil.tema == valor %}border-blue-500 bg-blue-50{% endif %}">
-            <input type="radio" name="tema" value="{{ valor }}" {% if perfil.tema == valor %}checked{% endif %} onchange="this.form.submit()">
+            <input type="radio" name="tema" value="{{ valor }}" {% if perfil.tema == valor %}checked{% endif %} {% if tema_forzado %}disabled{% endif %} onchange="this.form.submit()">
             <span class="inline-flex items-center gap-2">{% if valor == 'claro' %}{% include 'turno/_icono.html' with nombre='sol' clase='w-5 h-5 text-amber-500' %}{% elif valor == 'oscuro' %}{% include 'turno/_icono.html' with nombre='luna' clase='w-5 h-5 text-indigo-400' %}{% else %}{% include 'turno/_icono.html' with nombre='pantalla' clase='w-5 h-5 text-gray-500' %}{% endif %} Modo {{ nombre|lower }}</span>
         </label>
         {% endfor %}

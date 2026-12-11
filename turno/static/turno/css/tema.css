@@ -42,3 +42,49 @@ body.panel-cerrado #panelLateral { display: none; }
     #btnBarra { display: none; }
 }
 @media (prefers-reduced-motion: reduce) { #barra { transition: none !important; } }
+
+/* ===========================================================================================
+   Diseño de marca (Administración › Apariencia). Solo se activa si hay un diseño aplicado:
+   <html data-marca> y las variables --m-* se generan en _tema_head.html con contraste calculado.
+   =========================================================================================== */
+/* Encabezados */
+html[data-marca] .bg-blue-800, html[data-marca] .bg-blue-900 { background-color: var(--m-primario) !important; color: var(--m-primario-texto) !important; }
+html[data-marca] .bg-blue-800 .text-white, html[data-marca] .bg-blue-900 .text-white,
+html[data-marca] .bg-blue-800 .text-blue-200, html[data-marca] .bg-blue-900 .text-blue-200 { color: var(--m-primario-texto) !important; }
+html[data-marca] .bg-blue-800 .text-blue-200, html[data-marca] .bg-blue-900 .text-blue-200 { opacity: .85; }
+html[data-marca] .bg-blue-700:not(button):not(a) { background-color: var(--m-primario) !important; }
+/* Botones principales */
+html[data-marca] button.bg-blue-600, html[data-marca] a.bg-blue-600, html[data-marca] button.bg-blue-700, html[data-marca] a.bg-blue-700 {
+    background-color: var(--m-acento) !important; color: var(--m-acento-texto) !important; }
+html[data-marca] button.bg-blue-600:hover, html[data-marca] a.bg-blue-600:hover,
+html[data-marca] button.bg-blue-700:hover, html[data-marca] a.bg-blue-700:hover { background-color: var(--m-acento-hover) !important; }
+html[data-marca] .bg-blue-600:not(button):not(a) { background-color: var(--m-acento) !important; color: var(--m-acento-texto) !important; }
+html[data-marca] .bg-blue-600 .text-white { color: var(--m-acento-texto) !important; }
+/* Enlaces, textos destacados y bordes */
+html[data-marca] .text-blue-600, html[data-marca] .text-blue-700, html[data-marca] .text-blue-800, html[data-marca] .text-blue-900 { color: var(--m-enlace) !important; }
+html[data-marca].dark .text-blue-600, html[data-marca].dark .text-blue-700, html[data-marca].dark .text-blue-800, html[data-marca].dark .text-blue-900 { color: var(--m-enlace-oscuro) !important; }
+html[data-marca] .border-blue-500, html[data-marca] .border-blue-600 { border-color: var(--m-acento) !important; }
+html[data-marca] .bg-blue-50, html[data-marca] .bg-blue-100, html[data-marca] .bg-blue-200 { background-color: var(--m-suave) !important; }
+html[data-marca].dark .bg-blue-50, html[data-marca].dark .bg-blue-100, html[data-marca].dark .bg-blue-200 { background-color: var(--m-suave-oscuro) !important; }
+html[data-marca] .hover\:bg-blue-50:hover { background-color: var(--m-suave) !important; }
+html[data-marca] input[type=radio], html[data-marca] input[type=checkbox] { accent-color: var(--m-acento); }
+/* Menú lateral */
+html[data-marca] #barra { background-color: var(--m-menu) !important; color: var(--m-menu-texto); }
+html[data-marca] #barra .text-gray-300, html[data-marca] #barra .text-gray-400 { color: var(--m-menu-texto) !important; opacity: .82; }
+html[data-marca] #barra .bg-gray-800, html[data-marca] #barra .hover\:bg-gray-800:hover { background-color: var(--m-menu-activo) !important; color: var(--m-menu-texto) !important; opacity: 1; }
+html[data-marca] #barra .text-white { color: var(--m-menu-texto) !important; }
+html[data-marca] #barra .text-blue-400 { color: var(--m-menu-titulo) !important; }
+html[data-marca] #barra .border-gray-800 { border-color: var(--m-menu-activo) !important; }
+/* Planificación: pestañas del panel derecho y botones del calendario */
+html[data-marca] .pestana { background: var(--m-primario) !important; color: var(--m-primario-texto) !important; }
+html[data-marca] .pestana:hover, html[data-marca] .pestana[aria-selected="true"] { background: var(--m-acento) !important; color: var(--m-acento-texto) !important; }
+html[data-marca] .fc { --fc-button-bg-color: var(--m-primario); --fc-button-border-color: var(--m-primario);
+                       --fc-button-text-color: var(--m-primario-texto); --fc-button-active-bg-color: var(--m-acento);
+                       --fc-button-active-border-color: var(--m-acento); --fc-button-hover-bg-color: var(--m-acento-hover); }
+
+/* Vista previa del formulario de diseño cuando el diseño impone el modo oscuro */
+#dPrevia.dark-previa { background: #0f172a !important; color: #e5e7eb !important; border-color: #334155 !important; }
+
+/* Fondo de la página con el tinte del diseño (las tarjetas y paneles mantienen su color) */
+html[data-marca] body { background-color: var(--m-fondo) !important; }
+html.dark[data-marca] body { background-color: var(--m-fondo-oscuro) !important; }

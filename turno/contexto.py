@@ -2,10 +2,24 @@
 from .permisos import roles_de
 
 
+def _marca():
+    """Diseño de marca aplicado (o el original de Amaus si no hay ninguno)."""
+    from django.db import DatabaseError
+    from .marcas import activa, variables
+    try:
+        m = activa()
+    except DatabaseError:  # base de datos sin la migración de diseños: se usa el diseño original
+        m = None
+    return {'marca': m, 'nombre_app': m.nombre_app if m else 'Amaus Turnos',
+            'empresa_app': (m.empresa if m else 'Amaus SpA') or '',
+            'marca_vars': variables(m) if m else None,
+            'tema_forzado': m.modo if m and m.modo != 'libre' else ''}
+
+
 def interfaz_usuario(request):
     user = getattr(request, 'user', None)
     if user is None or not user.is_authenticated:
-        return {'tema': '', 'avisos_sin_leer': 0, 'plantilla_base': 'turno/base_publica.html'}
+        return {'tema': '', 'avisos_sin_leer': 0, 'plantilla_base': 'turno/base_publica.html', **_marca()}
     perfil = getattr(user, 'perfil', None)
     roles = roles_de(user)
     jefatura = bool(roles & {'Supervisor', 'Administrador'})
@@ -21,4 +35,5 @@ def interfaz_usuario(request):
         # perfil y avisos usan el mismo marco que el resto de la vista del rol: menú lateral o app de celular
         'plantilla_base': 'turno/base_panel.html' if jefatura else 'turno/base_movil.html',
         'permutas_por_responder': por_responder,
+        **_marca(),
     }

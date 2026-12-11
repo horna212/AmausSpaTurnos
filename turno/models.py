@@ -167,3 +167,26 @@ class Notificacion(models.Model):
 
     def __str__(self):
         return self.titulo
+
+
+class Marca(models.Model):
+    """Diseño de marca de la plataforma (nombre, logo y colores). Solo uno puede estar aplicado a la vez;
+    si ninguno lo está, se usa el diseño original de Amaus."""
+    nombre = models.CharField('Nombre del diseño', max_length=60, unique=True)
+    nombre_app = models.CharField('Nombre visible de la aplicación', max_length=40, default='Amaus Turnos')
+    empresa = models.CharField('Empresa', max_length=60, blank=True)
+    color_primario = models.CharField(max_length=7, default='#1e40af')  # encabezados
+    color_acento = models.CharField(max_length=7, default='#2563eb')    # botones y enlaces
+    color_menu = models.CharField(max_length=7, default='#111827')      # menú lateral
+    MODOS = [('libre', 'Cada usuario elige (claro, oscuro o del sistema)'), ('claro', 'Siempre claro'), ('oscuro', 'Siempre oscuro')]
+    modo = models.CharField('Modo de color', max_length=6, choices=MODOS, default='libre')
+    logo = models.TextField(blank=True)  # imagen PNG, JPEG o WebP como data URI (máx. 300 KB)
+    activa = models.BooleanField(default=False)
+    creada = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['nombre']
+        constraints = [models.UniqueConstraint(fields=['activa'], condition=models.Q(activa=True), name='una_marca_activa')]
+
+    def __str__(self):
+        return self.nombre

@@ -11,8 +11,8 @@
 <header class="bg-blue-800 text-white shadow-md">
     <div class="max-w-2xl mx-auto px-4 py-3 flex items-center justify-between gap-2">
         {% if user.is_authenticated and inicio_url %}
-        <a href="{% url inicio_url %}" class="flex items-center gap-2 font-bold text-lg"><span aria-hidden="true">←</span> Amaus Turnos</a>
-        {% else %}<span class="font-bold text-lg">Amaus Turnos</span>{% endif %}
+        <a href="{% url inicio_url %}" class="flex items-center gap-2 font-bold text-lg"><span aria-hidden="true">←</span> {{ nombre_app }}</a>
+        {% else %}<span class="flex items-center gap-2 font-bold text-lg">{% include 'turno/_logo.html' %}{{ nombre_app }}</span>{% endif %}
         {% if user.is_authenticated %}<div class="flex items-center gap-1">{% include 'turno/_menu_usuario.html' %}</div>{% endif %}
     </div>
 </header>

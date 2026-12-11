@@ -3,8 +3,8 @@
 <link rel="stylesheet" href="{% static 'turno/css/tema.css' %}">
 <script>
   (function () {
-    var tema = '{{ tema|default:"" }}';
-    try {
+    var tema = '{{ tema|default:"" }}', forzado = '{{ tema_forzado|default:"" }}';
+    if (forzado) { tema = forzado; } else try {
       if (tema) { localStorage.setItem('amaus-tema', tema); }       // con sesión manda la preferencia guardada
       else { tema = localStorage.getItem('amaus-tema') || 'sistema'; } // sin sesión (inicio de sesión) se recuerda la última
     } catch (e) { tema = tema || 'sistema'; }
@@ -12,3 +12,9 @@
     document.documentElement.classList.toggle('dark', oscuro);
   })();
 </script>
+{% if marca_vars %}
+{# Diseño de marca aplicado: los colores reemplazan a los de Amaus (ver tema.css, sección «Diseño de marca») #}
+<style>:root { {% for clave, valor in marca_vars.items %}--m-{{ clave }}: {{ valor }}; {% endfor %}}</style>
+<script>document.documentElement.setAttribute('data-marca', '');</script>
+<meta name="theme-color" content="{{ marca_vars.primario }}">
+{% endif %}

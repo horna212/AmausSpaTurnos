@@ -13,18 +13,22 @@
 
     <main class="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto">
         {% if vista == 'catalogo' %}
-        <header class="bg-white shadow-sm p-4 lg:px-8 flex gap-2 items-start sticky top-0 z-10">{% include 'turno/_boton_menu.html' %}
-            <div><h2 class="text-xl font-semibold text-gray-800">Turnos y reglas</h2>
-            <p class="text-sm text-gray-500">Los cambios se aplican a las asignaciones nuevas y quedan registrados en el historial de auditoría.</p></div></header>
+        <header class="bg-blue-900 text-white shadow-md p-4 lg:px-8 flex gap-2 items-start sticky top-0 z-10">{% include 'turno/_boton_menu.html' %}
+            <div><h2 class="text-xl font-semibold">Turnos y reglas</h2>
+            <p class="text-sm text-blue-200">Los cambios se aplican a las asignaciones nuevas y quedan registrados en el historial de auditoría.</p></div></header>
+        {% elif vista == 'apariencia' %}
+        <header class="bg-blue-900 text-white shadow-md p-4 lg:px-8 flex gap-2 items-start sticky top-0 z-10">{% include 'turno/_boton_menu.html' %}
+            <div><h2 class="text-xl font-semibold">Apariencia</h2>
+            <p class="text-sm text-blue-200">Cargue o cree diseños con el nombre, logo y colores de cada empresa y aplíquelos a toda la plataforma.</p></div></header>
         {% elif vista == 'auditoria' %}
-        <header class="bg-white shadow-sm p-4 lg:px-8 flex gap-2 items-center sticky top-0 z-10">{% include 'turno/_boton_menu.html' %}<h2 class="text-xl font-semibold text-gray-800">Historial de auditoría <span class="hidden sm:inline">(RNF-09)</span></h2></header>
+        <header class="bg-blue-900 text-white shadow-md p-4 lg:px-8 flex gap-2 items-center sticky top-0 z-10">{% include 'turno/_boton_menu.html' %}<h2 class="text-xl font-semibold">Historial de auditoría <span class="hidden sm:inline">(RNF-09)</span></h2></header>
         {% else %}
-        <header class="bg-white shadow-sm p-4 lg:px-8 flex flex-wrap gap-3 justify-between items-center sticky top-0 z-10">
-            <div class="flex items-center gap-2">{% include 'turno/_boton_menu.html' %}<h2 class="text-xl font-semibold text-gray-800">Colaboradores</h2></div>
+        <header class="bg-blue-900 text-white shadow-md p-4 lg:px-8 flex flex-wrap gap-3 justify-between items-center sticky top-0 z-10">
+            <div class="flex items-center gap-2">{% include 'turno/_boton_menu.html' %}<h2 class="text-xl font-semibold">Colaboradores</h2></div>
             <button onclick="abrir('modalCrear'); document.getElementById('id_rut').focus()" class="sm:order-last bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-2 rounded-lg shadow-sm font-medium" aria-label="Nuevo colaborador">+ <span class="hidden sm:inline">Nuevo colaborador</span><span class="sm:hidden">Nuevo</span></button>
             <form method="get" class="flex w-full sm:w-auto sm:flex-1 sm:max-w-md sm:ml-auto"><input type="hidden" name="vista" value="colaboradores">
-                <input name="q" value="{{ q }}" type="search" placeholder="Buscar por nombre, RUT, sucursal o cargo" aria-label="Buscar colaborador" class="flex-1 min-w-0 px-3 py-2 border rounded-l-lg text-sm">
-                <button class="px-3 border border-l-0 rounded-r-lg bg-gray-50 text-sm">Buscar</button></form>
+                <input name="q" value="{{ q }}" type="search" placeholder="Buscar por nombre, RUT, sucursal o cargo" aria-label="Buscar colaborador" class="flex-1 min-w-0 px-3 py-2 border rounded-l-lg text-sm bg-white text-gray-800">
+                <button class="px-3 border border-l-0 rounded-r-lg bg-gray-50 text-gray-800 text-sm">Buscar</button></form>
         </header>
         {% endif %}
 
@@ -100,6 +104,110 @@
                     {% endwith %}{% endfor %}
                     </div>
                 </section>
+            </div>
+
+        {% elif vista == 'apariencia' %}
+            <section class="bg-white rounded-xl shadow-sm border p-4 mb-6 flex flex-col lg:flex-row lg:items-center gap-4 text-sm">
+                <div class="flex-1">
+                    <p class="text-gray-500">Diseño aplicado</p>
+                    <p class="text-lg font-semibold">{% if marca %}{{ marca.nombre }}{% else %}Original de Amaus{% endif %}</p>
+                </div>
+                <form method="post" action="{% url 'disenos-marca' %}" enctype="multipart/form-data" class="flex flex-wrap items-center gap-2">{% csrf_token %}
+                    <input type="hidden" name="action" value="importar">
+                    <label class="inline-flex items-center gap-2 px-3 py-2 rounded-lg border cursor-pointer hover:bg-gray-50">
+                        {% include 'turno/_icono.html' with nombre='subir' clase='w-5 h-5' %}<span>Elegir archivo .json</span>
+                        <input type="file" name="archivo" accept=".json,application/json" required class="sr-only" onchange="this.closest('form').querySelector('[data-archivo]').textContent = this.files[0]?.name || ''">
+                    </label>
+                    <span data-archivo class="text-gray-500 max-w-[12rem] truncate"></span>
+                    <label class="inline-flex items-center gap-1"><input type="checkbox" name="aplicar" value="1" checked> Aplicar al cargar</label>
+                    <button class="px-4 py-2 bg-blue-600 text-white rounded-lg font-medium">Cargar diseño</button>
+                </form>
+                <div class="flex flex-wrap gap-2">
+                    <a href="?vista=apariencia&nuevo=1" class="px-4 py-2 rounded-lg border font-medium hover:bg-gray-50">+ Nuevo diseño</a>
+                    <form method="post" action="{% url 'disenos-marca' %}">{% csrf_token %}<input type="hidden" name="action" value="ejemplos">
+                        <button class="px-4 py-2 rounded-lg border font-medium hover:bg-gray-50">Agregar ejemplos</button></form>
+                </div>
+            </section>
+
+            {% if nuevo or editando %}
+            <section class="bg-white rounded-xl shadow-sm border p-4 mb-6 text-sm">
+                <h3 class="font-semibold text-base mb-3">{% if editando %}Editar «{{ editando.nombre }}»{% else %}Nuevo diseño{% endif %}</h3>
+                <div class="grid lg:grid-cols-2 gap-6">
+                    <form id="formDiseno" method="post" action="{% url 'disenos-marca' %}" enctype="multipart/form-data" class="grid grid-cols-1 sm:grid-cols-2 gap-3">{% csrf_token %}
+                        <input type="hidden" name="action" value="{% if editando %}editar{% else %}crear{% endif %}">
+                        {% if editando %}<input type="hidden" name="id" value="{{ editando.pk }}">{% endif %}
+                        <label>Nombre del diseño<input name="nombre" required maxlength="60" value="{{ editando.nombre|default:'' }}" placeholder="Ej.: Local de comida rápida" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                        <label>Nombre visible de la app<input name="nombre_app" id="dNombreApp" required maxlength="40" value="{{ editando.nombre_app|default:'' }}" placeholder="Ej.: Turnos Express" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                        <label class="sm:col-span-2">Empresa<input name="empresa" maxlength="60" value="{{ editando.empresa|default:'' }}" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                        <label>Color principal (encabezados)<input type="color" name="color_primario" id="dPrimario" value="{{ editando.color_primario|default:'#1e40af' }}" class="block w-full h-10 mt-1 border rounded-lg"></label>
+                        <label>Color de acento (botones)<input type="color" name="color_acento" id="dAcento" value="{{ editando.color_acento|default:'#2563eb' }}" class="block w-full h-10 mt-1 border rounded-lg"></label>
+                        <label>Color del menú lateral<input type="color" name="color_menu" id="dMenu" value="{{ editando.color_menu|default:'#111827' }}" class="block w-full h-10 mt-1 border rounded-lg"></label>
+                        <label>Modo de color<select name="modo" id="dModo" class="w-full px-3 py-2 border rounded-lg mt-1">{% for v, n in modos %}<option value="{{ v }}" {% if editando.modo == v %}selected{% endif %}>{{ n }}</option>{% endfor %}</select></label>
+                        <label class="sm:col-span-2">Logo (PNG, JPEG o WebP)<input type="file" name="logo" id="dLogo" accept="image/png,image/jpeg,image/webp" class="block w-full mt-1 text-xs">
+                            <span id="dLogoInfo" class="block text-xs text-gray-500 mt-1">Se recortan solos los bordes vacíos y se reduce a 256 px.</span></label>
+                        <label class="sm:col-span-2 inline-flex items-center gap-2"><input type="checkbox" id="dSinFondo"> Quitar el fondo del logo (deja transparente el color de los bordes)</label>
+                        {% if editando.logo %}<label class="sm:col-span-2 inline-flex items-center gap-2"><input type="checkbox" name="quitar_logo" value="1"> Quitar el logo actual</label>{% endif %}
+                        <label class="sm:col-span-2 inline-flex items-center gap-2"><input type="checkbox" name="aplicar" value="1" {% if not editando %}checked{% endif %}> Aplicar este diseño al guardar</label>
+                        <p class="sm:col-span-2 text-xs text-gray-500">Los colores de texto se ajustan solos para que todo se lea bien (contraste WCAG AA). Use solo logos de empresas que les hayan dado permiso.</p>
+                        <div class="sm:col-span-2 flex gap-2 justify-end">
+                            <a href="?vista=apariencia" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</a>
+                            <button class="px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar diseño</button>
+                        </div>
+                    </form>
+                    <div>
+                        <p class="text-gray-500 mb-2">Vista previa</p>
+                        <div id="dPrevia" class="rounded-xl overflow-hidden border shadow-sm flex h-56 bg-white text-gray-800">
+                            <div data-p="menu" class="w-24 p-2 space-y-2 text-[11px]">
+                                <p data-p="menu-titulo" class="font-bold truncate">Menú</p>
+                                <p class="rounded px-1 py-0.5" data-p="menu-activo">Inicio</p><p class="px-1 opacity-80">Planificación</p>
+                            </div>
+                            <div class="flex-1 flex flex-col">
+                                <div data-p="primario" class="px-3 py-2 font-bold flex items-center gap-2">
+                                    <img id="dPreviaLogo" alt="" class="h-6 w-auto max-w-[3rem] object-contain rounded {% if not editando.logo %}hidden{% endif %}" src="{{ editando.logo|default:'' }}">
+                                    <span id="dPreviaNombre">{{ editando.nombre_app|default:'Nombre de la app' }}</span></div>
+                                <div class="p-3 space-y-2 text-xs">
+                                    <p>Hola, Supervisor. <span data-p="enlace" class="font-semibold">Ver turnos</span></p>
+                                    <span data-p="acento" class="inline-block px-3 py-1.5 rounded font-semibold">Publicar semana</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </section>
+            {% endif %}
+
+            <div class="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                <article class="bg-white rounded-xl shadow-sm border overflow-hidden flex flex-col text-sm {% if not marca %}ring-2 ring-green-500{% endif %}">
+                    <div class="h-16 flex"><div class="w-1/4" style="background:#111827"></div><div class="flex-1 flex items-center px-3 font-bold text-white" style="background:#1e40af">Amaus Turnos</div></div>
+                    <div class="p-4 flex-1 flex flex-col gap-2">
+                        <p class="font-semibold">Original de Amaus {% if not marca %}<span class="ml-1 text-xs font-semibold text-green-700">● Aplicado</span>{% endif %}</p>
+                        <p class="text-gray-500">Diseño base de la plataforma.</p>
+                        {% if marca %}<form method="post" action="{% url 'disenos-marca' %}" class="mt-auto">{% csrf_token %}<input type="hidden" name="action" value="original">
+                            <button class="w-full py-2 rounded-lg border font-medium hover:bg-gray-50">Volver al original</button></form>{% endif %}
+                    </div>
+                </article>
+                {% for d in disenos %}{% with m=d.m %}
+                <article class="bg-white rounded-xl shadow-sm border overflow-hidden flex flex-col text-sm {% if m.activa %}ring-2 ring-green-500{% endif %}">
+                    <div class="h-16 flex">
+                        <div class="w-1/4" style="background:{{ m.color_menu }}"></div>
+                        <div class="flex-1 flex items-center gap-2 px-3 font-bold min-w-0" style="background:{{ m.color_primario }};color:{{ d.texto }}">
+                            {% if m.logo %}<img src="{{ m.logo }}" alt="" class="h-8 w-auto max-w-[4rem] rounded object-contain">{% endif %}<span class="truncate">{{ m.nombre_app }}</span></div>
+                        <div class="w-6" style="background:{{ m.color_acento }}" title="Color de acento"></div>
+                    </div>
+                    <div class="p-4 flex-1 flex flex-col gap-2">
+                        <p class="font-semibold">{{ m.nombre }} {% if m.activa %}<span class="ml-1 text-xs font-semibold text-green-700">● Aplicado</span>{% endif %}</p>
+                        <p class="text-gray-500">{{ m.empresa|default:"Sin empresa indicada" }}{% if m.modo != 'libre' %} · {{ m.get_modo_display }}{% endif %}</p>
+                        <div class="mt-auto flex flex-wrap gap-2 pt-2">
+                            {% if not m.activa %}<form method="post" action="{% url 'disenos-marca' %}" class="flex-1">{% csrf_token %}<input type="hidden" name="action" value="aplicar"><input type="hidden" name="id" value="{{ m.pk }}">
+                                <button class="w-full py-2 rounded-lg bg-blue-600 text-white font-medium">Aplicar</button></form>{% endif %}
+                            <a href="?vista=apariencia&editar={{ m.pk }}" class="flex-1 text-center py-2 rounded-lg border font-medium hover:bg-gray-50">Editar</a>
+                            <a href="{% url 'exportar-diseno' m.pk %}" class="flex-1 inline-flex justify-center items-center gap-1 py-2 rounded-lg border font-medium hover:bg-gray-50" title="Descargar como archivo .json">{% include 'turno/_icono.html' with nombre='bajar' clase='w-4 h-4' %}Exportar</a>
+                            {% if not m.activa %}<form method="post" action="{% url 'disenos-marca' %}">{% csrf_token %}<input type="hidden" name="action" value="eliminar"><input type="hidden" name="id" value="{{ m.pk }}">
+                                <button class="px-3 py-2 text-red-600 hover:underline">Eliminar</button></form>{% endif %}
+                        </div>
+                    </div>
+                </article>
+                {% endwith %}{% endfor %}
             </div>
 
         {% elif vista == 'auditoria' %}
@@ -355,6 +463,67 @@
             (d.email ? acceso_inv.querySelector('input') : acceso_temp).checked = true;
             abrir('modalAcceso');
         }
+        // Vista previa del diseño: mismos cálculos de contraste que el servidor (aproximados)
+        (function () {
+            const previa = document.getElementById('dPrevia');
+            if (!previa) return;
+            const rgb = h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16));
+            const lum = h => { const [r, g, b] = rgb(h).map(c => { c /= 255; return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; }); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+            const con = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((p, q) => q - p); return (x + 0.05) / (y + 0.05); };
+            const texto = f => con(f, '#ffffff') >= con(f, '#111827') ? '#ffffff' : '#111827';
+            const pinta = () => {
+                const p = dPrimario.value, a = dAcento.value, m = dMenu.value;
+                const set = (k, css) => previa.querySelectorAll(`[data-p="${k}"]`).forEach(el => Object.assign(el.style, css));
+                set('primario', {background: p, color: texto(p)});
+                set('menu', {background: m, color: texto(m)});
+                set('menu-activo', {background: texto(m) === '#ffffff' ? 'rgba(255,255,255,.15)' : 'rgba(0,0,0,.1)'});
+                set('menu-titulo', {color: con(a, m) >= 3 ? a : texto(m)});
+                set('acento', {background: a, color: texto(a)});
+                set('enlace', {color: con(a, '#ffffff') >= 4.5 ? a : (con(p, '#ffffff') >= 4.5 ? p : '#1f2937')});
+                dPreviaNombre.textContent = dNombreApp.value || 'Nombre de la app';
+            };
+            [dPrimario, dAcento, dMenu, dNombreApp].forEach(el => el.addEventListener('input', pinta));
+            dModo.addEventListener('input', () => previa.classList.toggle('dark-previa', dModo.value === 'oscuro'));
+            // Logo: se recortan los bordes del mismo color, opcionalmente se vuelve transparente el fondo
+            // y se reduce a 256 px antes de enviarlo, para que cualquier imagen grande quede liviana y bien encuadrada.
+            let original = null;
+            const procesar = async () => {
+                if (!original) return;
+                const img = await createImageBitmap(original);
+                let c = document.createElement('canvas'); c.width = img.width; c.height = img.height;
+                let x = c.getContext('2d'); x.drawImage(img, 0, 0);
+                const W = c.width, H = c.height, d = x.getImageData(0, 0, W, H), px = d.data;
+                const fondo = [px[0], px[1], px[2], px[3]];
+                const igual = i => px[i + 3] < 16 && fondo[3] < 16 || (Math.abs(px[i] - fondo[0]) + Math.abs(px[i + 1] - fondo[1]) + Math.abs(px[i + 2] - fondo[2]) < 60 && Math.abs(px[i + 3] - fondo[3]) < 60);
+                if (dSinFondo.checked) {  // relleno desde los bordes: solo el fondo conectado al borde, no el interior del logo
+                    const visto = new Uint8Array(W * H), pila = [];
+                    for (let i = 0; i < W; i++) pila.push(i, (H - 1) * W + i);
+                    for (let j = 0; j < H; j++) pila.push(j * W, j * W + W - 1);
+                    while (pila.length) { const k = pila.pop(); if (visto[k] || !igual(k * 4)) continue; visto[k] = 1; px[k * 4 + 3] = 0;
+                        const i = k % W; if (i > 0) pila.push(k - 1); if (i < W - 1) pila.push(k + 1); if (k >= W) pila.push(k - W); if (k < W * (H - 1)) pila.push(k + W); }
+                    x.putImageData(d, 0, 0);
+                }
+                let x0 = W, y0 = H, x1 = -1, y1 = -1;
+                for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 4;
+                    if (!(dSinFondo.checked ? px[k + 3] < 16 : igual(k))) { if (i < x0) x0 = i; if (i > x1) x1 = i; if (j < y0) y0 = j; if (j > y1) y1 = j; } }
+                if (x1 < 0) { x0 = 0; y0 = 0; x1 = W - 1; y1 = H - 1; }
+                const m = Math.round(Math.max(x1 - x0, y1 - y0) * 0.04);  // pequeño margen
+                x0 = Math.max(0, x0 - m); y0 = Math.max(0, y0 - m); x1 = Math.min(W - 1, x1 + m); y1 = Math.min(H - 1, y1 + m);
+                const ancho = x1 - x0 + 1, alto = y1 - y0 + 1, esc = Math.min(1, 256 / Math.max(ancho, alto));
+                const s = document.createElement('canvas'); s.width = Math.round(ancho * esc); s.height = Math.round(alto * esc);
+                const sx = s.getContext('2d'); sx.imageSmoothingQuality = 'high'; sx.drawImage(c, x0, y0, ancho, alto, 0, 0, s.width, s.height);
+                let blob = await new Promise(r => s.toBlob(r, 'image/png'));
+                if (blob.size > 280 * 1024) blob = await new Promise(r => s.toBlob(r, 'image/webp', 0.9));
+                const dt = new DataTransfer(); dt.items.add(new File([blob], 'logo.' + blob.type.split('/')[1], {type: blob.type}));
+                dLogo.files = dt.files;
+                dPreviaLogo.src = URL.createObjectURL(blob); dPreviaLogo.classList.remove('hidden');
+                dLogoInfo.textContent = `Logo ajustado a ${s.width}×${s.height} px (${Math.ceil(blob.size / 1024)} KB).`;
+            };
+            dLogo.addEventListener('change', () => { if (dLogo.files[0] && dLogo.files[0].name !== 'logo.png' && dLogo.files[0].name !== 'logo.webp') { original = dLogo.files[0]; procesar(); } });
+            dSinFondo.addEventListener('change', procesar);
+            previa.classList.toggle('dark-previa', dModo.value === 'oscuro');
+            pinta();
+        })();
         document.addEventListener('keydown', e => { if (e.key === 'Escape') ['modalCrear', 'modalEditar', 'modalAcceso'].forEach(cerrar); });
         document.querySelector('#modalCrear [aria-invalid="true"]')?.focus();
     </script>

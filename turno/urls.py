@@ -18,6 +18,8 @@ urlpatterns = [
     path('administrador/', views.panel_administrador, name='panel-administrador'),
     path('administrador/turnos/', views.catalogo_turnos, name='catalogo-turnos'),
     path('administrador/reglas/<int:pk>/', views.editar_regla, name='editar-regla'),
+    path('administrador/disenos/', views.disenos_marca, name='disenos-marca'),
+    path('administrador/disenos/<int:pk>/exportar/', views.exportar_diseno, name='exportar-diseno'),
     # cuenta del usuario
     path('perfil/', views_cuenta.perfil, name='perfil'),
     path('perfil/clave/', views_cuenta.cambiar_clave, name='cambiar-clave'),
