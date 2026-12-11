@@ -1,0 +1,22 @@
+{% extends 'turno/base_cuenta.html' %}
+{% block titulo %}Activar cuenta{% endblock %}
+{% block contenido %}
+{% if invalido %}
+<div class="bg-white rounded-xl shadow-sm border p-6 text-center">
+    <h1 class="text-xl font-semibold mb-2">El enlace no es válido</h1>
+    <p class="text-sm text-gray-600">El enlace ya se usó o venció (dura 72 horas). Pide a RR. HH. que te envíe una nueva invitación.</p>
+    <a href="{% url 'login' %}" class="inline-block mt-4 text-blue-600 hover:underline">Ir al inicio de sesión</a>
+</div>
+{% else %}
+<h1 class="text-xl font-semibold mb-1">Activa tu cuenta</h1>
+<p class="text-sm text-gray-600 mb-4">Hola {{ usuario.first_name }}. Tu usuario es <strong>{{ usuario.username }}</strong>. Crea tu contraseña para ingresar.</p>
+<form method="post" class="bg-white rounded-xl shadow-sm border p-4 space-y-4 text-sm">{% csrf_token %}
+    {% for campo in form %}
+    <label class="block">{{ campo.label }}{{ campo }}
+        {% for e in campo.errors %}<span class="block text-red-600 mt-1">{{ e }}</span>{% endfor %}</label>
+    {% endfor %}
+    <p class="text-xs text-gray-500">Mínimo 8 caracteres; no puede ser solo números, una contraseña común ni parecida a tu RUT o nombre.</p>
+    <button class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg">Crear contraseña</button>
+</form>
+{% endif %}
+{% endblock %}

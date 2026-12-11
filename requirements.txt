@@ -1,10 +1,12 @@
-Django~=5.2.0
-djangorestframework
-psycopg[binary]
-argon2-cffi
-gunicorn
-pytest
-pytest-django
-pytest-cov
-coverage
-locust
+# Versiones exactas verificadas con la batería de pruebas (pytest) sobre PostgreSQL.
+# Para actualizar: cambiar la versión, reconstruir la imagen y volver a ejecutar pytest.
+Django==5.2.19
+djangorestframework==3.18.3
+psycopg[binary]==3.3.10
+argon2-cffi==25.1.0
+gunicorn==27.0.1
+pytest==9.2.0
+pytest-django==4.14.0
+pytest-cov==7.1.0
+coverage==7.16.2
+locust==2.46.0

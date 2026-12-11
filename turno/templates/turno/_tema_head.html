@@ -1,0 +1,14 @@
+{% load static %}
+<script>tailwind.config = { darkMode: 'class' };</script>
+<link rel="stylesheet" href="{% static 'turno/css/tema.css' %}">
+<script>
+  (function () {
+    var tema = '{{ tema|default:"" }}';
+    try {
+      if (tema) { localStorage.setItem('amaus-tema', tema); }       // con sesión manda la preferencia guardada
+      else { tema = localStorage.getItem('amaus-tema') || 'sistema'; } // sin sesión (inicio de sesión) se recuerda la última
+    } catch (e) { tema = tema || 'sistema'; }
+    var oscuro = tema === 'oscuro' || (tema === 'sistema' && window.matchMedia('(prefers-color-scheme: dark)').matches);
+    document.documentElement.classList.toggle('dark', oscuro);
+  })();
+</script>

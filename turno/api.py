@@ -38,7 +38,7 @@ def evento(a):
         'start': timezone.localtime(a.rango_efectivo.lower).isoformat(),
         'end': timezone.localtime(a.rango_efectivo.upper).isoformat(),
         'backgroundColor': color, 'borderColor': '#dc2626' if a.publicado else color,
-        'extendedProps': {'empleado': str(e.pk), 'rut': e.rut, 'cargo': e.cargo_operativo,
+        'extendedProps': {'empleado': str(e.pk), 'rut': e.rut, 'cargo': e.cargo_operativo, 'nombre': e.nombre_completo,
                           'turno': a.turno.codigo_turno, 'publicado': a.publicado},
     }
 
@@ -54,6 +54,8 @@ class TurnosAPIView(APIView):
             qs = qs.filter(rango_efectivo__overlap=(desde, hasta))
         if request.GET.get('sucursal'):
             qs = qs.filter(empleado__sucursal=request.GET['sucursal'])
+        if request.GET.get('cargo'):
+            qs = qs.filter(empleado__cargo_operativo=request.GET['cargo'])
         return Response([evento(a) for a in qs])
 
     def post(self, request):

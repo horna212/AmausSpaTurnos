@@ -2,15 +2,18 @@
 
 Las vistas y la API solo llaman a estas funciones; así la lógica se prueba de forma aislada
 (RNF-10) y cada cambio queda registrado en la bitácora (RNF-09)."""
+import calendar
+import secrets
+import string
 from datetime import datetime, time, timedelta
-from decimal import Decimal
+from decimal import Decimal, InvalidOperation
 
 from django.db import IntegrityError, transaction
 from django.db.models import Q
 from django.utils import timezone
 
-from .models import (AsignacionTurno, BitacoraAuditoria, Empleado, ReglaNormativa,
-                     SolicitudPermuta, TurnoCatalogo)
+from .models import (AsignacionTurno, BitacoraAuditoria, Empleado, Notificacion, PerfilUsuario,
+                     ReglaNormativa, SolicitudPermuta, TurnoCatalogo)
 
 # Valores por defecto: se cargan en la tabla ReglaNormativa al migrar (apps.py)
 REGLAS_POR_DEFECTO = {
@@ -21,7 +24,25 @@ REGLAS_POR_DEFECTO = {
     'TOPE_PT30': ('30', 'Tope semanal del contrato Part-Time 30', 'Código del Trabajo, art. 40 bis'),
     'TOPE_PT20': ('20', 'Tope semanal del contrato Part-Time 20', 'Código del Trabajo, art. 40 bis'),
     'DOTACION_MIN_DIA': ('3', 'Dotación mínima por día y sucursal', 'Política interna'),
+    'DOMINGOS_LIBRES_MES': ('2', 'Domingos de descanso mínimos al mes por colaborador',
+                            'Código del Trabajo, arts. 38 inc. 4 y 38 bis'),
 }
+
+# Rango permitido al editar cada regla desde el Panel de Administración (mínimo, máximo, solo enteros)
+LIMITES_REGLAS = {
+    'DESCANSO_MIN_HORAS': (1, 24, False),
+    'TOPE_DIARIO_HORAS': (1, 12, False),
+    'TOPE_SEMANAL_LEGAL': (1, 45, False),
+    'TOPE_FT': (1, 45, False),
+    'TOPE_PT30': (1, 30, False),
+    'TOPE_PT20': (1, 30, False),
+    'DOTACION_MIN_DIA': (0, 100, True),
+    'DOMINGOS_LIBRES_MES': (0, 4, True),
+}
+
+
+MESES = ['', 'enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto',
+         'septiembre', 'octubre', 'noviembre', 'diciembre']
 
 
 class ErrorNegocio(Exception):
@@ -48,6 +69,28 @@ def foto_asignacion(a):
         'inicio': a.rango_efectivo.lower.isoformat(), 'fin': a.rango_efectivo.upper.isoformat(),
         'publicado': a.publicado,
     }
+
+
+# ----------------------------------------------------------------------------- notificaciones (buzón)
+def notificar(usuarios, titulo, mensaje='', enlace=''):
+    """Deja un aviso en el buzón de cada usuario indicado (se omiten los vacíos y los repetidos)."""
+    vistos, objs = set(), []
+    for u in usuarios:
+        if u is None or u.pk in vistos:
+            continue
+        vistos.add(u.pk)
+        objs.append(Notificacion(usuario=u, titulo=titulo[:120], mensaje=mensaje, enlace=enlace))
+    Notificacion.objects.bulk_create(objs)
+    return len(objs)
+
+
+def usuarios_con_rol(*roles):
+    from django.contrib.auth.models import User
+    return list(User.objects.filter(groups__name__in=roles, is_active=True).distinct())
+
+
+def _fecha_turno(a):
+    return timezone.localtime(a.rango_efectivo.lower).strftime('%d/%m %H:%M')
 
 
 # ----------------------------------------------------------------------------- motor de reglas
@@ -119,6 +162,40 @@ class MotorReglasDT:
         return True, 'Jornada semanal validada.'
 
     @staticmethod
+    def domingos_del_rango(inicio, fin):
+        """Fechas (hora de Chile) de los domingos que toca un turno, incluido uno nocturno que cruza la medianoche."""
+        desde = timezone.localtime(inicio).date()
+        hasta = timezone.localtime(fin - timedelta(microseconds=1)).date()
+        dias, d = [], desde
+        while d <= hasta:
+            if d.weekday() == 6:
+                dias.append(d)
+            d += timedelta(days=1)
+        return dias
+
+    @staticmethod
+    def validar_domingos(empleado, inicio, fin, excluir_id=None):
+        """Arts. 38 inc. 4 y 38 bis: el colaborador conserva un mínimo de domingos libres en cada mes."""
+        minimo = int(MotorReglasDT.regla('DOMINGOS_LIBRES_MES'))
+        if minimo <= 0:
+            return True, 'Sin regla de domingos.'
+        for domingo in MotorReglasDT.domingos_del_rango(inicio, fin):
+            ultimo_dia = calendar.monthrange(domingo.year, domingo.month)[1]
+            domingos_mes = [domingo.replace(day=n) for n in range(1, ultimo_dia + 1)
+                            if domingo.replace(day=n).weekday() == 6]
+            desde = timezone.make_aware(datetime.combine(domingos_mes[0], time.min))
+            hasta = timezone.make_aware(datetime.combine(domingos_mes[-1] + timedelta(days=1), time.min))
+            trabajados = {domingo}
+            for a in MotorReglasDT._base(empleado, excluir_id).filter(rango_efectivo__overlap=(desde, hasta)):
+                trabajados.update(d for d in MotorReglasDT.domingos_del_rango(a.rango_efectivo.lower, a.rango_efectivo.upper)
+                                  if d in domingos_mes)
+            libres = len(domingos_mes) - len(trabajados)
+            if libres < minimo:
+                return False, (f'Debe conservar al menos {minimo} domingos libres en {MESES[domingo.month]}: '
+                               f'con este turno trabajaría {len(trabajados)} de {len(domingos_mes)} domingos.')
+        return True, 'Domingos de descanso validados.'
+
+    @staticmethod
     def validar(empleado, inicio, fin, excluir_id=None):
         """Devuelve la lista de incumplimientos (vacía si el turno es válido)."""
         if fin <= inicio:
@@ -126,7 +203,8 @@ class MotorReglasDT:
         errores = []
         for ok, msg in (MotorReglasDT.validar_tope_diario(inicio, fin),
                         MotorReglasDT.validar_descanso(empleado, inicio, fin, excluir_id),
-                        MotorReglasDT.validar_tope_semanal(empleado, inicio, fin, excluir_id)):
+                        MotorReglasDT.validar_tope_semanal(empleado, inicio, fin, excluir_id),
+                        MotorReglasDT.validar_domingos(empleado, inicio, fin, excluir_id)):
             if not ok:
                 errores.append(msg)
         return errores
@@ -152,6 +230,8 @@ def rango_desde_catalogo(turno, fecha):
 
 
 def asignar_turno(usuario, empleado, turno, inicio, fin):
+    if not turno.activo:
+        raise ErrorNegocio('Ese turno del catálogo está desactivado.', 'VALIDACION')
     if not empleado.estado_activo:
         raise ErrorNegocio('El colaborador está inactivo.', 'VALIDACION')
     errores = MotorReglasDT.validar(empleado, inicio, fin)
@@ -170,7 +250,8 @@ def asignar_turno(usuario, empleado, turno, inicio, fin):
     return a
 
 
-def mover_turno(usuario, asignacion, inicio, fin, empleado=None):
+def mover_turno(usuario, asignacion, inicio, fin, empleado=None, avisar=True):
+    anterior_empleado = asignacion.empleado
     empleado = empleado or asignacion.empleado
     errores = MotorReglasDT.validar(empleado, inicio, fin, excluir_id=asignacion.pk)
     if errores:
@@ -185,6 +266,12 @@ def mover_turno(usuario, asignacion, inicio, fin, empleado=None):
             asignacion.refresh_from_db()
             accion = 'EDITAR_TURNO_PUBLICADO' if asignacion.publicado else 'EDITAR_TURNO'
             registrar(usuario, accion, anterior, foto_asignacion(asignacion))
+            if asignacion.publicado and avisar:
+                notificar([empleado.usuario], 'Cambió uno de tus turnos',
+                          f'Tu turno {asignacion.turno.codigo_turno} quedó el {_fecha_turno(asignacion)}.', '/portal/')
+                if anterior_empleado.pk != empleado.pk:
+                    notificar([anterior_empleado.usuario], 'Se reasignó uno de tus turnos',
+                              f'El turno del {_fecha_turno(asignacion)} ya no está a tu cargo.', '/portal/')
     except IntegrityError:
         raise ErrorNegocio('Conflicto de horario', 'CONFLICTO',
                            ['El trabajador ya tiene un turno asignado en ese rango horario.'])
@@ -196,6 +283,9 @@ def eliminar_turno(usuario, asignacion):
         raise ErrorNegocio('El turno tiene una permuta en curso.', 'VALIDACION')
     anterior = foto_asignacion(asignacion)
     with transaction.atomic():
+        if asignacion.publicado:
+            notificar([asignacion.empleado.usuario], 'Se eliminó uno de tus turnos',
+                      f'El turno {asignacion.turno.codigo_turno} del {_fecha_turno(asignacion)} fue eliminado.', '/portal/')
         asignacion.permutas.all().delete()
         asignacion.delete()
         registrar(usuario, 'ELIMINAR_TURNO', anterior, None)
@@ -208,7 +298,12 @@ def publicar_malla(usuario, desde, hasta, sucursal=None, *, empleados=None):
         qs = qs.filter(empleado__sucursal=sucursal)
     if empleados is not None:
         qs = qs.filter(empleado__in=empleados)
+    from django.contrib.auth.models import User
+    destinatarios = list(User.objects.filter(empleado__asignaciones__in=qs).distinct())
     n = qs.update(publicado=True)
+    if n:
+        notificar(destinatarios, 'Se publicó tu malla de turnos',
+                  f'Ya puedes ver tus turnos del {desde:%d/%m} al {hasta:%d/%m}.', '/portal/')
     registrar(usuario, 'PUBLICAR_MALLA', None,
               {'desde': str(desde), 'hasta': str(hasta), 'sucursal': sucursal, 'turnos': n})
     return n
@@ -246,6 +341,8 @@ def crear_permuta(usuario, emisor, asignacion, receptor):
     if asignacion.permutas.filter(estado__in=['PENDIENTE_PAR', 'PENDIENTE_JEFATURA']).exists():
         raise ErrorNegocio('Ese turno ya tiene una solicitud en curso.', 'VALIDACION')
     s = SolicitudPermuta.objects.create(emisor=emisor, receptor=receptor, turno_original=asignacion)
+    notificar([receptor.usuario], 'Nueva solicitud de permuta',
+              f'{emisor.nombre_completo} te ofrece su turno del {_fecha_turno(asignacion)}.', '/portal/?tab=solicitudes')
     registrar(usuario, 'SOLICITAR_PERMUTA', None,
               {'solicitud': str(s.pk), 'turno': str(asignacion.pk), 'receptor': receptor.rut})
     return s
@@ -269,6 +366,15 @@ def responder_permuta(usuario, solicitud, receptor, acepta):
         solicitud.estado = 'CANCELADA'
     solicitud.save()
     registrar(usuario, 'RESPONDER_PERMUTA', None, {'solicitud': str(solicitud.pk), 'estado': solicitud.estado})
+    fecha = _fecha_turno(solicitud.turno_original)
+    textos = {'PENDIENTE_JEFATURA': f'{receptor.nombre_completo} aceptó tu permuta del {fecha}; falta la aprobación de la jefatura.',
+              'CANCELADA': f'{receptor.nombre_completo} rechazó tu permuta del {fecha}.',
+              'RECHAZADA': f'Tu permuta del {fecha} no se puede aplicar: {solicitud.motivo_rechazo_jefatura}'}
+    notificar([solicitud.emisor.usuario], 'Respuesta a tu permuta', textos[solicitud.estado], '/portal/?tab=solicitudes')
+    if solicitud.estado == 'PENDIENTE_JEFATURA':
+        notificar(usuarios_con_rol('Supervisor'), 'Permuta por aprobar',
+                  f'{solicitud.emisor.nombre_completo} y {receptor.nombre_completo} acordaron permutar el turno del {fecha}.',
+                  '/supervisor/')
     return solicitud
 
 
@@ -281,7 +387,7 @@ def resolver_permuta(usuario, solicitud, aprobar, motivo=''):
     with transaction.atomic():
         if aprobar:
             a = solicitud.turno_original
-            mover_turno(usuario, a, a.rango_efectivo.lower, a.rango_efectivo.upper, empleado=solicitud.receptor)
+            mover_turno(usuario, a, a.rango_efectivo.lower, a.rango_efectivo.upper, empleado=solicitud.receptor, avisar=False)
             solicitud.estado = 'APROBADA'
         else:
             solicitud.estado = 'RECHAZADA'
@@ -291,4 +397,136 @@ def resolver_permuta(usuario, solicitud, aprobar, motivo=''):
         solicitud.save()
         registrar(usuario, 'RESOLVER_PERMUTA', None,
                   {'solicitud': str(solicitud.pk), 'estado': solicitud.estado, 'motivo': solicitud.motivo_rechazo_jefatura})
+        fecha = _fecha_turno(solicitud.turno_original)
+        if aprobar:
+            texto = f'La jefatura aprobó la permuta del turno del {fecha}: ahora lo trabaja {solicitud.receptor.nombre_completo}.'
+        else:
+            texto = f'La jefatura rechazó la permuta del turno del {fecha}. Motivo: {solicitud.motivo_rechazo_jefatura}'
+        notificar([solicitud.emisor.usuario, solicitud.receptor.usuario], 'Permuta resuelta', texto, '/portal/?tab=solicitudes')
     return solicitud
+
+
+# ----------------------------------------------------------------------------- cuentas de acceso (RF-01, RF-02)
+def validar_rut(rut):
+    """Normaliza un RUT chileno (sin puntos, con guion y dígito verificador en minúscula) y verifica el dígito."""
+    limpio = (rut or '').replace('.', '').replace(' ', '').upper()
+    if '-' not in limpio and len(limpio) > 1:
+        limpio = limpio[:-1] + '-' + limpio[-1]
+    cuerpo, _, dv = limpio.partition('-')
+    if not cuerpo.isdigit() or len(dv) != 1 or not 6 <= len(cuerpo) <= 8:
+        raise ErrorNegocio('El RUT debe tener el formato 12345678-9.', 'VALIDACION')
+    suma, factor = 0, 2
+    for c in reversed(cuerpo):
+        suma += int(c) * factor
+        factor = 2 if factor == 7 else factor + 1
+    esperado = {11: '0', 10: 'K'}.get(11 - suma % 11, str(11 - suma % 11))
+    if dv != esperado:
+        raise ErrorNegocio('El dígito verificador del RUT no es válido.', 'VALIDACION')
+    return f'{cuerpo}-{dv}'.lower()
+
+
+def clave_temporal(largo=12):
+    """Contraseña aleatoria criptográficamente segura (módulo secrets) con letras, dígitos y un símbolo."""
+    alfabeto = string.ascii_letters + string.digits
+    while True:
+        base = [secrets.choice(alfabeto) for _ in range(largo - 1)] + [secrets.choice('#$%&*+-.?@')]
+        secrets.SystemRandom().shuffle(base)
+        clave = ''.join(base)
+        if any(c.islower() for c in clave) and any(c.isupper() for c in clave) and any(c.isdigit() for c in clave):
+            return clave
+
+
+def perfil_de(user):
+    return PerfilUsuario.objects.get_or_create(usuario=user)[0]
+
+
+def preparar_acceso(admin, empleado, rol, metodo):
+    """Crea (o restablece) la cuenta del colaborador. metodo: 'invitacion' o 'temporal'.
+    Devuelve (usuario, clave) donde clave es la contraseña temporal o None si se usa invitación."""
+    from django.contrib.auth.models import Group, User
+    if metodo == 'invitacion' and not empleado.email:
+        raise ErrorNegocio('Para enviar una invitación, el colaborador debe tener correo.', 'VALIDACION')
+    user = empleado.usuario
+    creada = user is None
+    if creada:
+        user = User(username=empleado.rut.lower(), first_name=empleado.nombre_completo[:150])
+    user.email = empleado.email
+    user.is_active = empleado.estado_activo
+    clave = None
+    if metodo == 'temporal':
+        clave = clave_temporal()
+        user.set_password(clave)
+    else:
+        user.set_unusable_password()  # la contraseña la define el colaborador desde el enlace
+    user.save()
+    if creada:
+        user.groups.add(Group.objects.get(name=rol if rol in ('Operario', 'Supervisor', 'Administrador') else 'Operario'))
+        empleado.usuario = user
+        empleado.save(update_fields=['usuario'])
+    perfil = perfil_de(user)
+    perfil.debe_cambiar_clave = metodo == 'temporal'
+    perfil.save(update_fields=['debe_cambiar_clave'])
+    registrar(admin, 'CREAR_CUENTA' if creada else 'RESTABLECER_ACCESO', None,
+              {'colaborador': empleado.rut, 'metodo': metodo, 'rol': rol if creada else None})
+    return user, clave
+
+
+# ----------------------------------------------------------------------------- catálogo de turnos y reglas
+def guardar_turno_catalogo(usuario, datos, turno=None):
+    """Crea o edita un turno del catálogo. datos: codigo_turno, hora_inicio, hora_fin (HH:MM)."""
+    codigo = (datos.get('codigo_turno') or '').strip().upper()
+    if not codigo or len(codigo) > 20:
+        raise ErrorNegocio('El código del turno es obligatorio (máximo 20 caracteres).', 'VALIDACION')
+    try:
+        hi = datetime.strptime(datos.get('hora_inicio') or '', '%H:%M').time()
+        hf = datetime.strptime(datos.get('hora_fin') or '', '%H:%M').time()
+    except ValueError:
+        raise ErrorNegocio('Las horas deben tener el formato HH:MM.', 'VALIDACION')
+    if hi == hf:
+        raise ErrorNegocio('La hora de término debe ser distinta de la de inicio.', 'VALIDACION')
+    if TurnoCatalogo.objects.filter(codigo_turno=codigo).exclude(pk=getattr(turno, 'pk', None)).exists():
+        raise ErrorNegocio(f'Ya existe un turno con el código {codigo}.', 'VALIDACION')
+    nuevo = turno or TurnoCatalogo()
+    anterior = None if turno is None else {'codigo': turno.codigo_turno, 'inicio': f'{turno.hora_inicio:%H:%M}',
+                                           'fin': f'{turno.hora_fin:%H:%M}', 'activo': turno.activo}
+    nuevo.codigo_turno, nuevo.hora_inicio, nuevo.hora_fin = codigo, hi, hf
+    tope = float(MotorReglasDT.regla('TOPE_DIARIO_HORAS'))
+    if nuevo.duracion_horas > tope:
+        raise ErrorNegocio(f'El turno dura {nuevo.duracion_horas:.1f} h y supera el máximo diario de {tope:.0f} h.', 'NORMATIVA')
+    nuevo.save()
+    registrar(usuario, 'EDITAR_TURNO_CATALOGO' if turno else 'CREAR_TURNO_CATALOGO', anterior,
+              {'codigo': codigo, 'inicio': f'{hi:%H:%M}', 'fin': f'{hf:%H:%M}', 'activo': nuevo.activo})
+    return nuevo
+
+
+def cambiar_estado_turno_catalogo(usuario, turno, activo):
+    turno.activo = activo
+    turno.save(update_fields=['activo'])
+    registrar(usuario, 'ACTIVAR_TURNO_CATALOGO' if activo else 'DESACTIVAR_TURNO_CATALOGO', None, {'codigo': turno.codigo_turno})
+
+
+def eliminar_turno_catalogo(usuario, turno):
+    if AsignacionTurno.objects.filter(turno=turno).exists():
+        raise ErrorNegocio('Ese turno ya se usó en la planificación; desactívelo en lugar de eliminarlo.', 'VALIDACION')
+    registrar(usuario, 'ELIMINAR_TURNO_CATALOGO', {'codigo': turno.codigo_turno}, None)
+    turno.delete()
+
+
+def actualizar_regla(usuario, regla, valor, fuente=None):
+    """RNF-10: cambia el valor de una regla normativa dentro de su rango permitido y lo audita."""
+    try:
+        nuevo = Decimal(str(valor).replace(',', '.'))
+    except (InvalidOperation, ValueError):
+        raise ErrorNegocio('El valor debe ser un número.', 'VALIDACION')
+    minimo, maximo, entero = LIMITES_REGLAS.get(regla.codigo, (0, 999, False))
+    if entero and nuevo != nuevo.to_integral_value():
+        raise ErrorNegocio('Este valor debe ser un número entero.', 'VALIDACION')
+    if not minimo <= nuevo <= maximo:
+        raise ErrorNegocio(f'El valor debe estar entre {minimo} y {maximo}.', 'VALIDACION')
+    anterior = {'codigo': regla.codigo, 'valor': str(regla.valor), 'fuente': regla.fuente}
+    regla.valor = nuevo
+    if fuente is not None:
+        regla.fuente = fuente.strip()[:200]
+    regla.save()
+    registrar(usuario, 'EDITAR_REGLA', anterior, {'codigo': regla.codigo, 'valor': str(regla.valor), 'fuente': regla.fuente})
+    return regla

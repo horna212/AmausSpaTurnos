@@ -259,7 +259,101 @@ Si algo quedó mal configurado y quieres partir de nuevo:
    7. Entra a http://localhost:8000 con admin / Amaus.2026!
 
 
-------------------------------------------
+--------------------------------------------------------------
+PROBAR DESDE EL TELÉFONO O LA TABLETA
+--------------------------------------------------------------
+
+El proyecto NO se instala en el teléfono: corre en el PC con Docker
+y el teléfono lo abre en su navegador. El teléfono ve lo que esté
+corriendo en el PC en ese momento (no hace falta subir nada a Git).
+
+OPCIÓN A - Misma red Wi-Fi (la más simple)
+
+   1. Averigua la IP del PC. En PowerShell:
+
+         ipconfig
+
+      Anota la "Dirección IPv4" del adaptador Wi-Fi o Ethernet,
+      por ejemplo 192.168.1.45.
+
+   2. Agrega esa IP al .env (sin borrar lo que ya tiene):
+
+         ALLOWED_HOSTS=localhost,127.0.0.1,192.168.1.45
+         CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://localhost:8001,http://192.168.1.45:8000
+
+      Sin esto Django responde "Bad Request (400)" o rechaza el
+      inicio de sesión (ver PROBLEMA 10 y PROBLEMA 12).
+
+   3. Recrea los contenedores (un "restart" NO basta):
+
+         docker compose up -d --force-recreate
+
+   4. En el teléfono, conectado al MISMO Wi-Fi, abre:
+
+         http://192.168.1.45:8000
+
+   5. Opcional: en el menú del navegador elige "Agregar a pantalla
+      de inicio" para tener un ícono como si fuera una app.
+
+   Limitación: con http:// y una IP el navegador no activa todo lo
+   de la app instalable (por ejemplo, ver los turnos sin conexión),
+   porque eso exige HTTPS. Para eso usa la OPCIÓN B.
+
+   En otra red (por ejemplo la de la universidad) la IP cambia:
+   repite los pasos 1 a 3. Si esa red bloquea la conexión entre
+   equipos, comparte internet desde el teléfono y conecta el PC a
+   esa red.
+
+OPCIÓN B - Con HTTPS, desde cualquier red (túnel temporal)
+
+   1. Instala cloudflared (Cloudflare Tunnel):
+
+         winget install --id Cloudflare.cloudflared
+
+   2. Con Amaus corriendo, ejecuta:
+
+         cloudflared tunnel --url http://localhost:8000
+
+      Al final de los mensajes aparece una dirección como
+      https://algo-aleatorio.trycloudflare.com
+
+   3. Agrega ese dominio al .env:
+
+         ALLOWED_HOSTS=localhost,127.0.0.1,algo-aleatorio.trycloudflare.com
+         CSRF_TRUSTED_ORIGINS=http://localhost:8000,http://localhost:8001,https://algo-aleatorio.trycloudflare.com
+
+      y recrea los contenedores:
+
+         docker compose up -d --force-recreate
+
+   4. Abre esa dirección en el teléfono (sirve también con datos
+      móviles). Con HTTPS, Chrome ofrece "Instalar app".
+
+   ¡CUIDADO! Esa dirección es pública y los usuarios de prueba
+   tienen una clave conocida (Amaus.2026!). Úsala solo mientras
+   pruebas y cierra el túnel con Ctrl+C al terminar. La dirección
+   cambia cada vez que inicias el túnel: actualiza el .env.
+
+Para revisar cómo se ve en celular o tableta sin un teléfono, en
+Chrome del PC presiona F12 y luego Ctrl+Shift+M (modo dispositivo).
+
+
+--------------------------------------------------------------
+CORREO PARA LAS INVITACIONES (opcional)
+--------------------------------------------------------------
+
+Al registrar un colaborador se puede enviar una invitación por
+correo para que cree su propia contraseña. Mientras no configures
+un servidor de correo, los correos NO salen: se escriben en los
+mensajes del contenedor (docker compose logs web) y, con DEBUG=True,
+el panel de administración muestra el enlace para probarlo.
+
+Para enviarlos de verdad, completa en el .env los datos EMAIL_* de
+la plantilla .env.example (por ejemplo, los de una cuenta de Gmail
+con "contraseña de aplicación") y recrea los contenedores.
+
+
+--------------------------------------------------------------
 SOLUCIÓN DE PROBLEMAS
 ------------------------------------------
 
@@ -399,4 +493,17 @@ se conecta ("password authentication failed for user amaus")
          docker compose up -d --build
    y repite el PASO 5.
 
-------------------------------------------
+PROBLEMA 12: desde el teléfono aparece "Bad Request (400)" o la
+página no carga
+   Causas y soluciones:
+   - "Bad Request (400)": la IP o el dominio con que entras no está
+     en ALLOWED_HOSTS. Agrégalo al .env y recrea los contenedores
+     (ver PROBAR DESDE EL TELÉFONO O LA TABLETA).
+   - La página no carga (se queda esperando): el teléfono no está en
+     el mismo Wi-Fi, o el Firewall de Windows bloquea el puerto 8000.
+     En Windows marca la red Wi-Fi como "Privada" y permite el
+     puerto 8000 (o acepta el aviso de Docker Desktop si aparece).
+   - Se ve el diseño antiguo: recarga con Ctrl+F5 en el PC, o borra
+     los datos del sitio en el navegador del teléfono.
+
+=======================================================

@@ -1,0 +1,44 @@
+{% extends 'turno/base_cuenta.html' %}
+{% block titulo %}Mi perfil{% endblock %}
+{% block contenido %}
+<h1 class="text-xl font-semibold mb-4">Mi perfil</h1>
+<section class="bg-white rounded-xl shadow-sm border p-4 mb-4">
+    <div class="flex items-center gap-3 mb-3">
+        <div class="w-12 h-12 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center text-lg font-bold">{{ user.first_name|default:user.username|slice:":1"|upper }}</div>
+        <div>
+            <p class="font-semibold">{{ user.get_full_name|default:user.username }}</p>
+            <p class="text-sm text-gray-500">Usuario: {{ user.username }} · Rol: {{ roles }}</p>
+        </div>
+    </div>
+    {% if empleado %}
+    <dl class="grid grid-cols-2 gap-2 text-sm">
+        <dt class="text-gray-500">Sucursal</dt><dd>{{ empleado.sucursal }}</dd>
+        <dt class="text-gray-500">Cargo</dt><dd>{{ empleado.cargo_operativo }}</dd>
+        <dt class="text-gray-500">Jornada</dt><dd>{{ empleado.get_tipo_jornada_display }}</dd>
+        <dt class="text-gray-500">Correo</dt><dd class="break-all">{{ empleado.email|default:"—" }}</dd>
+    </dl>
+    <p class="text-xs text-gray-500 mt-3">Para corregir estos datos, contacte a RR. HH.</p>
+    {% endif %}
+</section>
+
+<section class="bg-white rounded-xl shadow-sm border p-4 mb-4">
+    <h2 class="font-semibold mb-3">Apariencia</h2>
+    <form method="post" class="space-y-2 text-sm">{% csrf_token %}
+        {% for valor, nombre in perfil.TEMAS %}
+        <label class="flex items-center gap-3 p-2 rounded-lg border cursor-pointer {% if perfil.tema == valor %}border-blue-500 bg-blue-50{% endif %}">
+            <input type="radio" name="tema" value="{{ valor }}" {% if perfil.tema == valor %}checked{% endif %} onchange="this.form.submit()">
+            <span>{% if valor == 'claro' %}☀️{% elif valor == 'oscuro' %}🌙{% else %}🖥️{% endif %} Modo {{ nombre|lower }}</span>
+        </label>
+        {% endfor %}
+        <noscript><button class="mt-2 px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar</button></noscript>
+    </form>
+</section>
+
+<section class="bg-white rounded-xl shadow-sm border text-sm mb-4">
+    <a href="{% url 'cambiar-clave' %}" class="flex justify-between items-center p-4 rounded-xl transition-colors hover:bg-gray-50"><span>🔑 Cambiar contraseña</span><span class="text-gray-500">›</span></a>
+</section>
+
+<form method="post" action="{% url 'logout' %}">{% csrf_token %}
+    <button class="w-full py-3 rounded-xl border border-red-200 bg-white text-red-600 font-semibold hover:bg-red-50">Cerrar sesión</button>
+</form>
+{% endblock %}

@@ -1,0 +1,25 @@
+{% extends 'turno/base_cuenta.html' %}
+{% block titulo %}Buzón de avisos{% endblock %}
+{% block contenido %}
+<div class="flex items-center justify-between mb-4">
+    <h1 class="text-xl font-semibold">Buzón de avisos</h1>
+    {% if avisos_sin_leer %}
+    <form method="post" action="{% url 'leer-notificaciones' %}">{% csrf_token %}
+        <button class="text-sm text-blue-600 hover:underline">Marcar todo como leído</button></form>
+    {% endif %}
+</div>
+<div class="bg-white rounded-xl shadow-sm border divide-y">
+    {% for a in avisos %}
+    <a href="{% url 'abrir-notificacion' a.pk %}" class="flex gap-3 p-4 hover:bg-gray-50 {% if not a.leida %}bg-blue-50{% endif %}">
+        <span class="mt-1.5 w-2 h-2 rounded-full flex-shrink-0 {% if a.leida %}bg-transparent{% else %}bg-blue-600{% endif %}" aria-hidden="true"></span>
+        <span class="flex-1 min-w-0">
+            <span class="block text-sm {% if not a.leida %}font-semibold{% endif %}">{{ a.titulo }}</span>
+            {% if a.mensaje %}<span class="block text-sm text-gray-600">{{ a.mensaje }}</span>{% endif %}
+            <span class="block text-xs text-gray-400 mt-1">{{ a.fecha|date:"d/m/Y H:i" }}{% if not a.leida %} · <span class="sr-only">sin leer</span>Nuevo{% endif %}</span>
+        </span>
+    </a>
+    {% empty %}
+    <p class="p-6 text-center text-sm text-gray-500">No tienes avisos por ahora.</p>
+    {% endfor %}
+</div>
+{% endblock %}

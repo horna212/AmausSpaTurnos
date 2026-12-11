@@ -42,13 +42,14 @@ def test_redireccion_por_rol(client, supervisor):
 
 @pytest.mark.parametrize('rol,inicio', [('supervisor', '/supervisor/inicio/'), ('administrador', '/administrador/')])
 def test_planificacion_permite_volver_al_inicio(client, request, rol, inicio):
+    """El menú lateral es el mismo en todas las vistas de gestión y muestra las secciones según el rol."""
     client.force_login(request.getfixturevalue(rol))
     r = client.get('/supervisor/')
     assert r.status_code == 200
-    assert re.search(rb'<a href="/"[^>]*>Volver al inicio</a>', r.content)
     assert client.get('/', follow=True).redirect_chain == [(inicio, 302)]
     principal = client.get(inicio)
     for pagina in (principal, r):
+        assert b'href="/supervisor/inicio/"' in pagina.content
         assert b'href="/supervisor/"' in pagina.content
         assert b'action="/logout/"' in pagina.content
         for vista in ('colaboradores', 'catalogo', 'auditoria'):

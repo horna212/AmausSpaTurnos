@@ -19,6 +19,7 @@ class Empleado(models.Model):
                                    null=True, blank=True, related_name='empleado')
     rut = models.CharField(max_length=12, unique=True)
     nombre_completo = models.CharField(max_length=100)
+    email = models.EmailField(blank=True)  # invitación para activar la cuenta y avisos
     sucursal = models.CharField(max_length=100, default='S/N')
     cargo_operativo = models.CharField(max_length=100, default='S/N')
     tipo_jornada = models.CharField(max_length=4, choices=TIPO_JORNADA, default='FT')
@@ -36,10 +37,20 @@ class TurnoCatalogo(models.Model):
     id_turno = models.AutoField(primary_key=True)
     codigo_turno = models.CharField(max_length=20, unique=True)
     hora_inicio = models.TimeField()
-    hora_fin = models.TimeField()
+    hora_fin = models.TimeField()  # si es menor que hora_inicio, el turno termina al día siguiente
+    activo = models.BooleanField(default=True)  # un turno en uso no se borra: se desactiva
 
     class Meta:
         ordering = ['hora_inicio']
+
+    @property
+    def duracion_horas(self):
+        from datetime import datetime, timedelta
+        i = datetime.combine(datetime.min, self.hora_inicio)
+        f = datetime.combine(datetime.min, self.hora_fin)
+        if f <= i:
+            f += timedelta(days=1)
+        return (f - i).total_seconds() / 3600
 
     def __str__(self):
         return f'{self.codigo_turno} ({self.hora_inicio:%H:%M}-{self.hora_fin:%H:%M})'
@@ -128,3 +139,31 @@ class IntentoAcceso(models.Model):
     usuario = models.CharField(max_length=150, unique=True)
     intentos_fallidos = models.PositiveSmallIntegerField(default=0)
     bloqueado_hasta = models.DateTimeField(null=True, blank=True)
+
+
+class PerfilUsuario(models.Model):
+    """Preferencias de cada cuenta y obligación de cambiar la contraseña temporal."""
+    TEMAS = [('claro', 'Claro'), ('oscuro', 'Oscuro'), ('sistema', 'Según el dispositivo')]
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='perfil')
+    tema = models.CharField(max_length=10, choices=TEMAS, default='sistema')
+    debe_cambiar_clave = models.BooleanField(default=False)
+
+    def __str__(self):
+        return f'Perfil de {self.usuario.username}'
+
+
+class Notificacion(models.Model):
+    """Buzón de avisos dentro de la plataforma (publicación de la malla, permutas, cambios de turno)."""
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notificaciones')
+    titulo = models.CharField(max_length=120)
+    mensaje = models.TextField(blank=True)
+    enlace = models.CharField(max_length=200, blank=True)
+    leida = models.BooleanField(default=False)
+    fecha = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-fecha']
+        indexes = [models.Index(fields=['usuario', 'leida'])]
+
+    def __str__(self):
+        return self.titulo

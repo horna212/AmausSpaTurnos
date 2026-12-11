@@ -6,116 +6,271 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Amaus - Panel de Administración</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include 'turno/_tema_head.html' %}
 </head>
-<body class="relative flex min-h-screen flex-col bg-gray-100 font-sans antialiased lg:h-screen lg:flex-row lg:overflow-hidden">
-    {% include 'turno/menu_gestion.html' with menu_administrador=True seccion=vista %}
+<body class="bg-gray-100 text-gray-800 font-sans antialiased flex h-screen overflow-hidden relative">
+    {% include 'turno/_barra.html' with activo=vista %}
 
-    <main class="flex min-w-0 flex-1 flex-col overflow-x-auto lg:overflow-y-auto">
-        {% if vista == 'colaboradores' %}
-        <header class="bg-white shadow-sm p-4 flex justify-between items-center px-8">
-            <h2 class="text-xl font-semibold text-gray-800">Directorio de Colaboradores</h2>
-            <button onclick="abrirModalCrear()" class="bg-blue-600 hover:bg-blue-700 text-white px-4 py-2 rounded-lg shadow-sm font-medium">Agregar colaborador</button>
+    <main class="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto">
+        {% if vista == 'catalogo' %}
+        <header class="bg-white shadow-sm p-4 lg:px-8 flex gap-2 items-start sticky top-0 z-10">{% include 'turno/_boton_menu.html' %}
+            <div><h2 class="text-xl font-semibold text-gray-800">Turnos y reglas</h2>
+            <p class="text-sm text-gray-500">Los cambios se aplican a las asignaciones nuevas y quedan registrados en el historial de auditoría.</p></div></header>
+        {% elif vista == 'auditoria' %}
+        <header class="bg-white shadow-sm p-4 lg:px-8 flex gap-2 items-center sticky top-0 z-10">{% include 'turno/_boton_menu.html' %}<h2 class="text-xl font-semibold text-gray-800">Historial de auditoría <span class="hidden sm:inline">(RNF-09)</span></h2></header>
+        {% else %}
+        <header class="bg-white shadow-sm p-4 lg:px-8 flex flex-wrap gap-3 justify-between items-center sticky top-0 z-10">
+            <div class="flex items-center gap-2">{% include 'turno/_boton_menu.html' %}<h2 class="text-xl font-semibold text-gray-800">Colaboradores</h2></div>
+            <button onclick="abrir('modalCrear'); document.getElementById('id_rut').focus()" class="sm:order-last bg-blue-600 hover:bg-blue-700 text-white px-3 sm:px-4 py-2 rounded-lg shadow-sm font-medium" aria-label="Nuevo colaborador">+ <span class="hidden sm:inline">Nuevo colaborador</span><span class="sm:hidden">Nuevo</span></button>
+            <form method="get" class="flex w-full sm:w-auto sm:flex-1 sm:max-w-md sm:ml-auto"><input type="hidden" name="vista" value="colaboradores">
+                <input name="q" value="{{ q }}" type="search" placeholder="Buscar por nombre, RUT, sucursal o cargo" aria-label="Buscar colaborador" class="flex-1 min-w-0 px-3 py-2 border rounded-l-lg text-sm">
+                <button class="px-3 border border-l-0 rounded-r-lg bg-gray-50 text-sm">Buscar</button></form>
         </header>
-        <div class="p-8">
+        {% endif %}
+
+        <div class="p-4 md:p-6 lg:p-8">
             {% for message in messages %}
             <div class="mb-4 p-4 rounded-lg text-sm {% if message.tags == 'success' %}bg-green-100 text-green-800 border-l-4 border-green-500{% else %}bg-red-100 text-red-800 border-l-4 border-red-500{% endif %}">{{ message }}</div>
             {% endfor %}
-            <div class="bg-white rounded-xl shadow-sm border border-gray-200 overflow-hidden">
+
+            {% if acceso_generado %}
+            <div class="mb-6 p-4 rounded-lg border-l-4 border-yellow-500 bg-yellow-50 text-yellow-800 text-sm" role="alert">
+                {% if acceso_generado.metodo == 'temporal' %}
+                <p class="font-semibold">Contraseña temporal de {{ acceso_generado.nombre }} (usuario {{ acceso_generado.usuario }})</p>
+                <p class="my-2"><code class="text-lg font-mono bg-white text-gray-900 px-3 py-1 rounded border select-all">{{ acceso_generado.clave }}</code></p>
+                <p>Entréguela personalmente. Se mostrará solo esta vez y el sistema le pedirá cambiarla al primer ingreso.</p>
+                {% else %}
+                <p class="font-semibold">Invitación enviada a {{ acceso_generado.email }}</p>
+                <p>{{ acceso_generado.nombre }} recibirá un enlace para crear su contraseña (vence en 72 horas). Su usuario es {{ acceso_generado.usuario }}.</p>
+                {% if acceso_generado.enlace %}<p class="mt-2 text-xs break-all">Modo desarrollo (el correo no sale del servidor): <a class="underline" href="{{ acceso_generado.enlace }}">{{ acceso_generado.enlace }}</a></p>{% endif %}
+                {% endif %}
+            </div>
+            {% endif %}
+
+        {% if vista == 'catalogo' %}
+            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 text-sm items-start">
+                <section class="bg-white rounded-xl shadow-sm border p-4 min-w-0">
+                    <h3 class="font-semibold text-base mb-1">Turnos del catálogo</h3>
+                    <p class="text-gray-500 mb-3">Si la hora de término es menor que la de inicio, el turno termina al día siguiente. Un turno ya usado en la planificación no se elimina: se desactiva.</p>
+                    <div class="hidden sm:flex items-center gap-2 text-gray-500 border-b pb-2 font-medium">
+                        <span class="w-28">Código</span><span class="w-28">Inicio</span><span class="w-28">Término</span>
+                        <span class="w-12">Horas</span><span class="w-20">Estado</span>
+                    </div>
+                    <div class="divide-y">
+                    {% for t in catalogo %}
+                    <form method="post" action="{% url 'catalogo-turnos' %}" class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 py-3 sm:py-2">{% csrf_token %}
+                        <input type="hidden" name="id_turno" value="{{ t.pk }}">
+                        <input name="codigo_turno" value="{{ t.codigo_turno }}" required maxlength="20" aria-label="Código" class="w-full sm:w-28 min-w-0 px-2 py-1 border rounded uppercase">
+                        <input type="time" name="hora_inicio" value="{{ t.hora_inicio|time:'H:i' }}" required aria-label="Hora de inicio" class="w-full sm:w-28 min-w-0 px-2 py-1 border rounded">
+                        <input type="time" name="hora_fin" value="{{ t.hora_fin|time:'H:i' }}" required aria-label="Hora de término" class="w-full sm:w-28 min-w-0 px-2 py-1 border rounded">
+                        <div class="col-span-3 flex flex-wrap items-center gap-2 sm:contents">
+                        <span class="w-12 text-gray-500">{{ t.duracion_horas|floatformat:"-1" }} h</span>
+                        {% if t.activo %}<span class="w-20 text-green-600">● Activo</span>{% else %}<span class="w-20 text-gray-400">● Inactivo</span>{% endif %}
+                        <button name="action" value="editar" class="px-3 py-1 bg-blue-600 text-white rounded">Guardar</button>
+                        {% if t.activo %}<button name="action" value="desactivar" formnovalidate class="px-3 py-1 bg-gray-200 rounded">Desactivar</button>
+                        {% else %}<button name="action" value="activar" formnovalidate class="px-3 py-1 bg-gray-200 rounded">Activar</button>{% endif %}
+                        {% if t.pk not in en_uso %}<button name="action" value="eliminar" formnovalidate class="px-3 py-1 text-red-600 hover:underline">Eliminar</button>{% endif %}
+                        </div>
+                    </form>
+                    {% empty %}<p class="py-4 text-gray-500">Sin turnos.</p>{% endfor %}
+                    </div>
+                    <form method="post" action="{% url 'catalogo-turnos' %}" class="mt-4 pt-4 border-t flex flex-wrap items-end gap-2">{% csrf_token %}
+                        <input type="hidden" name="action" value="crear">
+                        <label>Código<input name="codigo_turno" required maxlength="20" placeholder="NOCHE" class="block w-28 px-2 py-1 border rounded uppercase"></label>
+                        <label>Inicio<input type="time" name="hora_inicio" required class="block w-28 px-2 py-1 border rounded"></label>
+                        <label>Término<input type="time" name="hora_fin" required class="block w-28 px-2 py-1 border rounded"></label>
+                        <button class="px-4 py-1.5 bg-green-600 text-white rounded">+ Agregar turno</button>
+                    </form>
+                </section>
+
+                <section id="reglas" class="bg-white rounded-xl shadow-sm border p-4 min-w-0">
+                    <h3 class="font-semibold text-base mb-1">Reglas normativas (RNF-10)</h3>
+                    <p class="text-gray-500 mb-3">Cuando cambie la ley (por ejemplo, la jornada de 40 horas desde el 26 de abril de 2028), actualice aquí el valor y su fuente. No requiere modificar el programa.</p>
+                    <div class="divide-y">
+                    {% for item in reglas %}{% with r=item.r %}
+                    <form method="post" action="{% url 'editar-regla' r.pk %}" class="py-3 grid grid-cols-2 sm:grid-cols-6 gap-2 items-center">{% csrf_token %}
+                        <div class="sm:col-span-2 sm:col-span-6"><p class="font-medium">{{ r.descripcion }}</p><p class="text-xs text-gray-400">{{ r.codigo }}</p></div>
+                        <label class="col-span-1 sm:col-span-2 text-xs text-gray-500">Valor
+                            <input type="number" name="valor" value="{{ r.valor|floatformat:'-2' }}" min="{{ item.limites.0 }}" max="{{ item.limites.1 }}" step="{% if item.limites.2 %}1{% else %}0.5{% endif %}" required
+                                   class="block w-full px-2 py-1 border rounded text-sm text-gray-800"></label>
+                        <label class="sm:col-span-2 sm:col-span-3 order-last sm:order-none text-xs text-gray-500">Fuente
+                            <input name="fuente" value="{{ r.fuente }}" maxlength="200" class="block w-full px-2 py-1 border rounded text-sm text-gray-800"></label>
+                        <button class="col-span-1 self-end px-3 py-1.5 bg-blue-600 text-white rounded">Guardar</button>
+                    </form>
+                    {% endwith %}{% endfor %}
+                    </div>
+                </section>
+            </div>
+
+        {% elif vista == 'auditoria' %}
+            <form method="get" class="bg-white rounded-xl shadow-sm border p-4 mb-6 flex flex-wrap gap-3 items-end text-sm">
+                <input type="hidden" name="vista" value="auditoria">
+                <label>Usuario<select name="usuario" class="block mt-1 px-3 py-2 border rounded-lg min-w-[12rem]">
+                    <option value="">Todos</option>{% for u in usuarios_bitacora %}<option value="{{ u }}" {% if u == filtros.usuario %}selected{% endif %}>{{ u }}</option>{% endfor %}</select></label>
+                <label>Tipo de acción<select name="categoria" class="block mt-1 px-3 py-2 border rounded-lg">
+                    <option value="">Todas</option>{% for k, nombre in categorias %}<option value="{{ k }}" {% if k == filtros.categoria %}selected{% endif %}>{{ nombre }}</option>{% endfor %}</select></label>
+                <label>Desde<input type="date" name="desde" value="{{ filtros.desde }}" class="block mt-1 px-3 py-2 border rounded-lg"></label>
+                <label>Hasta<input type="date" name="hasta" value="{{ filtros.hasta }}" class="block mt-1 px-3 py-2 border rounded-lg"></label>
+                <button class="px-4 py-2 bg-blue-600 text-white rounded-lg">Filtrar</button>
+                {% if filtros.usuario or filtros.categoria or filtros.desde or filtros.hasta %}<a href="?vista=auditoria" class="px-2 py-2 text-blue-600 hover:underline">Limpiar</a>{% endif %}
+                <span class="ml-auto text-gray-500">{{ pagina.paginator.count }} registro{{ pagina.paginator.count|pluralize }}</span>
+            </form>
+
+            {% for f in filas %}
+            {% ifchanged f.fecha.date %}
+            <h3 class="text-xs font-semibold uppercase tracking-wide text-gray-500 mt-6 mb-2 first:mt-0">
+                {% if f.fecha.date == hoy %}Hoy{% elif f.fecha.date == ayer %}Ayer{% else %}{{ f.fecha|date:"l d \d\e F \d\e Y" }}{% endif %}</h3>
+            {% endifchanged %}
+            <article class="bg-white rounded-xl shadow-sm border p-4 mb-2 flex gap-3">
+                <div class="w-10 h-10 rounded-full {{ f.avatar }} text-white flex items-center justify-center text-sm font-bold flex-shrink-0" aria-hidden="true">{{ f.iniciales }}</div>
+                <div class="flex-1 min-w-0 text-sm">
+                    <div class="flex flex-wrap items-center gap-2">
+                        <a href="?vista=auditoria&usuario={{ f.usuario|urlencode }}" title="Ver solo las acciones de {{ f.usuario }}"
+                           class="px-2 py-0.5 rounded-full border text-xs font-semibold {{ f.chip }}">{{ f.nombre }}</a>
+                        <span class="font-medium">{{ f.d.icono }} {{ f.d.texto }}</span>
+                        <span class="px-2 py-0.5 rounded text-xs {{ f.d.clases_categoria }}">{{ f.d.categoria }}</span>
+                        <time class="ml-auto text-xs text-gray-500 whitespace-nowrap" datetime="{{ f.b.marca_temporal_utc|date:'c' }}">{{ f.fecha|date:"H:i:s" }}</time>
+                    </div>
+                    {% if f.d.cambios %}
+                    <ul class="mt-2 space-y-1">
+                        {% for campo, antes, despues in f.d.cambios %}
+                        <li class="flex flex-wrap gap-x-2"><span class="text-gray-500 w-28 flex-shrink-0">{{ campo }}</span>
+                            <span class="line-through text-red-700/80">{{ antes }}</span><span aria-hidden="true" class="text-gray-400">→</span>
+                            <span class="text-green-700 font-medium">{{ despues }}</span></li>
+                        {% endfor %}
+                    </ul>
+                    {% elif f.d.datos %}
+                    <dl class="mt-2 grid grid-cols-[6rem_1fr] sm:grid-cols-[8rem_1fr] gap-x-2 gap-y-0.5">
+                        {% for campo, valor in f.d.datos %}<dt class="text-gray-500">{{ campo }}</dt><dd class="break-words">{{ valor }}</dd>{% endfor %}
+                    </dl>
+                    {% endif %}
+                </div>
+            </article>
+            {% empty %}
+            <div class="bg-white rounded-xl shadow-sm border p-8 text-center text-gray-500">No hay registros con esos filtros.</div>
+            {% endfor %}
+
+            {% if pagina.has_other_pages %}
+            <nav class="flex justify-center items-center gap-3 mt-6 text-sm" aria-label="Paginación">
+                {% if pagina.has_previous %}<a href="?{{ qs_filtros }}&pagina={{ pagina.previous_page_number }}" class="px-3 py-1 rounded border bg-white">← Más recientes</a>{% endif %}
+                <span class="text-gray-500">Página {{ pagina.number }} de {{ pagina.paginator.num_pages }}</span>
+                {% if pagina.has_next %}<a href="?{{ qs_filtros }}&pagina={{ pagina.next_page_number }}" class="px-3 py-1 rounded border bg-white">Más antiguos →</a>{% endif %}
+            </nav>
+            {% endif %}
+            <p class="text-xs text-gray-500 mt-4">La bitácora es de solo inserción: no se puede editar ni eliminar desde la aplicación. Cada usuario mantiene siempre el mismo color.</p>
+
+        {% else %}
+            <!-- Celular y tableta: una tarjeta por colaborador -->
+            <ul class="lg:hidden grid gap-3 md:grid-cols-2" aria-label="Colaboradores">
+                {% for e in empleados %}
+                <li class="bg-white rounded-xl shadow-sm border p-4 text-sm flex flex-col gap-2">
+                    <div class="flex justify-between gap-2">
+                        <div class="min-w-0">
+                            <p class="font-semibold truncate">{{ e.nombre_completo }}</p>
+                            <p class="text-gray-500">{{ e.rut }}{% if e.email %} · <span class="break-all">{{ e.email }}</span>{% endif %}</p>
+                        </div>
+                        {% if e.estado_activo %}<span class="text-green-600 whitespace-nowrap">● Activo</span>{% else %}<span class="text-red-600 whitespace-nowrap">● Inactivo</span>{% endif %}
+                    </div>
+                    <p class="text-gray-600">{{ e.sucursal }} · {{ e.cargo_operativo }}</p>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <span class="bg-blue-100 text-blue-800 px-2 py-0.5 rounded text-xs font-semibold">{{ e.get_tipo_jornada_display }}</span>
+                        {% if not e.usuario %}<span class="text-gray-400 text-xs">Sin cuenta</span>
+                        {% elif not e.usuario.has_usable_password %}<span class="text-yellow-700 text-xs">Invitación pendiente</span>
+                        {% elif e.usuario.perfil.debe_cambiar_clave %}<span class="text-orange-600 text-xs">Clave temporal</span>
+                        {% else %}<span class="text-green-600 text-xs">Cuenta activa</span>{% endif %}
+                    </div>
+                    <div class="flex gap-2 pt-2 border-t mt-auto">
+                        <button data-id="{{ e.pk }}" data-rut="{{ e.rut }}" data-nombre="{{ e.nombre_completo }}" data-sucursal="{{ e.sucursal }}"
+                                data-cargo="{{ e.cargo_operativo }}" data-jornada="{{ e.tipo_jornada }}" data-estado="{{ e.estado_activo }}" data-email="{{ e.email }}"
+                                onclick="abrirEditar(this.dataset)" class="flex-1 py-2 rounded-lg border text-blue-600 font-medium hover:bg-blue-50">Editar</button>
+                        <button data-id="{{ e.pk }}" data-nombre="{{ e.nombre_completo }}" data-email="{{ e.email }}" data-cuenta="{% if e.usuario %}1{% endif %}"
+                                onclick="abrirAcceso(this.dataset)" class="flex-1 py-2 rounded-lg border text-blue-600 font-medium hover:bg-blue-50">{% if e.usuario %}Restablecer acceso{% else %}Crear acceso{% endif %}</button>
+                    </div>
+                </li>
+                {% empty %}
+                <li class="bg-white rounded-xl border p-8 text-center text-gray-500 md:col-span-2">{% if q %}No hay colaboradores que coincidan con «{{ q }}».{% else %}No hay colaboradores registrados.{% endif %}</li>
+                {% endfor %}
+            </ul>
+            <!-- PC: tabla completa -->
+            <div class="hidden lg:block bg-white rounded-xl shadow-sm border border-gray-200 overflow-x-auto">
                 <table class="w-full text-left border-collapse">
                     <thead>
                         <tr class="bg-gray-50 border-b border-gray-200 text-sm text-gray-600">
                             <th class="p-4 font-semibold">RUT</th><th class="p-4 font-semibold">Nombre</th>
                             <th class="p-4 font-semibold">Sucursal</th><th class="p-4 font-semibold">Cargo</th>
-                            <th class="p-4 font-semibold">Jornada</th><th class="p-4 font-semibold">Cuenta</th>
+                            <th class="p-4 font-semibold">Jornada</th><th class="p-4 font-semibold">Acceso</th>
                             <th class="p-4 font-semibold">Estado</th><th class="p-4 font-semibold text-right">Acciones</th>
                         </tr>
                     </thead>
                     <tbody class="text-sm text-gray-700 divide-y divide-gray-200">
                         {% for e in empleados %}
                         <tr class="hover:bg-gray-50">
-                            <td class="p-4">{{ e.rut }}</td>
-                            <td class="p-4 font-medium">{{ e.nombre_completo }}</td>
+                            <td class="p-4 whitespace-nowrap">{{ e.rut }}</td>
+                            <td class="p-4"><span class="font-medium">{{ e.nombre_completo }}</span>{% if e.email %}<span class="block text-xs text-gray-500">{{ e.email }}</span>{% endif %}</td>
                             <td class="p-4">{{ e.sucursal }}</td>
                             <td class="p-4">{{ e.cargo_operativo }}</td>
-                            <td class="p-4"><span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-semibold">{{ e.get_tipo_jornada_display }}</span></td>
-                            <td class="p-4">{% if e.usuario %}{{ e.usuario.username }}{% else %}<span class="text-gray-400">Sin cuenta</span>{% endif %}</td>
-                            <td class="p-4">{% if e.estado_activo %}<span class="text-green-600">● Activo</span>{% else %}<span class="text-red-600">● Inactivo</span>{% endif %}</td>
-                            <td class="p-4 text-right">
+                            <td class="p-4"><span class="bg-blue-100 text-blue-800 px-2 py-1 rounded text-xs font-semibold whitespace-nowrap">{{ e.get_tipo_jornada_display }}</span></td>
+                            <td class="p-4 whitespace-nowrap">
+                                {% if not e.usuario %}<span class="text-gray-400">Sin cuenta</span>
+                                {% elif not e.usuario.has_usable_password %}<span class="text-yellow-700">Invitación pendiente</span>
+                                {% elif e.usuario.perfil.debe_cambiar_clave %}<span class="text-orange-600">Clave temporal</span>
+                                {% else %}<span class="text-green-600">Activa</span>{% endif %}
+                            </td>
+                            <td class="p-4 whitespace-nowrap">{% if e.estado_activo %}<span class="text-green-600">● Activo</span>{% else %}<span class="text-red-600">● Inactivo</span>{% endif %}</td>
+                            <td class="p-4 text-right whitespace-nowrap">
                                 <button data-id="{{ e.pk }}" data-rut="{{ e.rut }}" data-nombre="{{ e.nombre_completo }}" data-sucursal="{{ e.sucursal }}"
-                                        data-cargo="{{ e.cargo_operativo }}" data-jornada="{{ e.tipo_jornada }}" data-estado="{{ e.estado_activo }}"
-                                        onclick="abrirModalEditar(this.dataset)" class="text-blue-600 hover:underline font-medium">Editar</button>
+                                        data-cargo="{{ e.cargo_operativo }}" data-jornada="{{ e.tipo_jornada }}" data-estado="{{ e.estado_activo }}" data-email="{{ e.email }}"
+                                        onclick="abrirEditar(this.dataset)" class="text-blue-600 hover:underline font-medium">Editar</button>
+                                <button data-id="{{ e.pk }}" data-nombre="{{ e.nombre_completo }}" data-email="{{ e.email }}" data-cuenta="{% if e.usuario %}1{% endif %}"
+                                        onclick="abrirAcceso(this.dataset)" class="ml-3 text-blue-600 hover:underline font-medium">{% if e.usuario %}Restablecer acceso{% else %}Crear acceso{% endif %}</button>
                             </td>
                         </tr>
                         {% empty %}
-                        <tr><td colspan="8" class="p-8 text-center text-gray-500">No hay empleados registrados.</td></tr>
+                        <tr><td colspan="8" class="p-8 text-center text-gray-500">{% if q %}No hay colaboradores que coincidan con «{{ q }}».{% else %}No hay colaboradores registrados.{% endif %}</td></tr>
                         {% endfor %}
                     </tbody>
                 </table>
             </div>
-        </div>
-
-        {% elif vista == 'catalogo' %}
-        <header class="bg-white shadow-sm p-4 px-8"><h2 class="text-xl font-semibold text-gray-800">Catálogo de turnos y reglas normativas</h2></header>
-        <div class="p-8 grid grid-cols-2 gap-6 text-sm">
-            <div class="bg-white rounded-xl shadow-sm border p-4">
-                <h3 class="font-semibold mb-3">Turnos del catálogo</h3>
-                {% for t in catalogo %}<p class="border-b py-1">{{ t.codigo_turno }} · {{ t.hora_inicio|time:"H:i" }} – {{ t.hora_fin|time:"H:i" }}</p>{% empty %}<p class="text-gray-500">Sin turnos.</p>{% endfor %}
-            </div>
-            <div class="bg-white rounded-xl shadow-sm border p-4">
-                <h3 class="font-semibold mb-3">Reglas de jornada y cobertura</h3>
-                {% for r in reglas %}<p class="border-b py-1"><strong>{{ r.descripcion }}</strong> · {{ r.valor }} <span class="text-gray-500">· {{ r.fuente }}</span></p>{% endfor %}
-                {% if request.user.is_staff %}<a class="mt-3 inline-block text-blue-700 underline" href="{% url 'admin:turno_reglanormativa_changelist' %}">Administrar reglas</a>{% endif %}
-            </div>
-        </div>
-
-        {% else %}
-        <header class="bg-white shadow-sm p-4 px-8"><h2 class="text-xl font-semibold text-gray-800">Historial de auditoría</h2></header>
-        <div class="p-8">
-            <div class="bg-white rounded-xl shadow-sm border overflow-hidden">
-                <table class="w-full text-left text-xs">
-                    <thead class="bg-gray-50 text-gray-600"><tr><th class="p-3">Fecha (hora de Chile)</th><th class="p-3">Usuario</th><th class="p-3">Acción</th><th class="p-3">Valor anterior</th><th class="p-3">Valor nuevo</th></tr></thead>
-                    <tbody class="divide-y">
-                        {% for b in bitacora %}
-                        <tr><td class="p-3 whitespace-nowrap">{{ b.marca_temporal_utc|date:"d/m/Y H:i:s" }}</td><td class="p-3">{{ b.id_usuario }}</td>
-                            <td class="p-3 font-semibold">{{ b.accion_realizada }}</td>
-                            <td class="p-3 font-mono text-gray-500">{{ b.valor_anterior|default:"—" }}</td><td class="p-3 font-mono">{{ b.valor_nuevo|default:"—" }}</td></tr>
-                        {% empty %}<tr><td colspan="5" class="p-6 text-center text-gray-500">Sin registros.</td></tr>{% endfor %}
-                    </tbody>
-                </table>
-            </div>
-            <p class="text-xs text-gray-500 mt-2">La bitácora es de solo inserción: no se puede editar ni eliminar desde la aplicación.</p>
-        </div>
         {% endif %}
+        </div>
     </main>
 
     <!-- MODAL DE CREACIÓN -->
-    <div id="modalCrear" role="dialog" aria-modal="true" aria-labelledby="tituloAlta"
-         class="fixed inset-0 bg-black bg-opacity-50 z-50 {% if not form_crear.is_bound %}hidden{% endif %} flex items-center justify-center p-4">
-        <div class="bg-white w-full max-w-lg max-h-full rounded-xl shadow-2xl overflow-y-auto">
-            <div class="bg-gray-50 px-6 py-4 border-b flex justify-between items-center">
+    <div id="modalCrear" class="fixed inset-0 bg-black bg-opacity-50 z-50 {% if not form_crear.is_bound %}hidden{% endif %} flex items-stretch sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="tituloAlta">
+        <div class="bg-white w-full sm:max-w-lg sm:rounded-xl shadow-2xl overflow-y-auto max-h-screen sm:max-h-[90vh]">
+            <div class="bg-gray-50 px-6 py-4 border-b flex justify-between items-center sticky top-0 z-10">
                 <h3 id="tituloAlta" class="text-lg font-bold text-gray-800">Registrar nuevo colaborador</h3>
-                <button type="button" aria-label="Cerrar formulario" onclick="cerrarModal('modalCrear')" class="text-gray-500 text-2xl font-bold">&times;</button>
+                <button type="button" onclick="cerrar('modalCrear')" class="text-gray-400 text-2xl font-bold" aria-label="Cerrar formulario">&times;</button>
             </div>
-            <form method="POST" action="{% url 'panel-administrador' %}" class="p-6">
+            <form method="POST" action="{% url 'panel-administrador' %}" class="p-6" novalidate>
                 {% csrf_token %}<input type="hidden" name="action" value="crear">
                 {% if form_crear.errors %}
                 <div role="alert" class="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-800">
                     <p>Revisa los campos indicados antes de guardar.</p>
-                    {{ form_crear.non_field_errors }}
+                    {% for e in form_crear.non_field_errors %}<p class="mt-1">{{ e }}</p>{% endfor %}
                 </div>
                 {% endif %}
-                <div class="grid gap-4 text-sm sm:grid-cols-2">
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
                     {% for campo in form_crear %}
-                    <div {% if campo.name == 'tipo_jornada' %}class="sm:col-span-2"{% endif %}>
-                        {{ campo.label_tag }}
-                        {{ campo }}
-                        {% if campo.errors %}<div class="mt-1 text-sm text-red-700">{{ campo.errors }}</div>{% endif %}
+                    {% if campo.name == 'metodo' %}
+                    <fieldset class="sm:col-span-2 space-y-2">
+                        <legend class="mb-1">{{ campo.label }}</legend>
+                        {% for opcion in campo %}
+                        <label class="flex gap-2 items-start">{{ opcion.tag }}<span>{{ opcion.choice_label }}</span></label>
+                        {% endfor %}
+                        {% for e in campo.errors %}<p class="text-red-700">{{ e }}</p>{% endfor %}
+                    </fieldset>
+                    {% else %}
+                    <div {% if campo.name == 'email' %}class="sm:col-span-2"{% endif %}>
+                        {{ campo.label_tag }}{{ campo }}
+                        {% for e in campo.errors %}<p class="mt-1 text-red-700">{{ e }}</p>{% endfor %}
                     </div>
+                    {% endif %}
                     {% endfor %}
-                    <p class="text-xs text-gray-600 sm:col-span-2">Para crear una cuenta de acceso, ingresa una contraseña de al menos 8 caracteres. El usuario será el RUT.</p>
+                    <p class="sm:col-span-2 text-xs text-gray-500">El usuario de acceso será el RUT. Las contraseñas se guardan solo como hash Argon2id.</p>
                 </div>
                 <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="cerrarModal('modalCrear')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
+                    <button type="button" onclick="cerrar('modalCrear')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
                     <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar</button>
                 </div>
             </form>
@@ -123,19 +278,19 @@
     </div>
 
     <!-- MODAL DE EDICIÓN -->
-    <div id="modalEditar" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-center justify-center">
-        <div class="bg-white w-full max-w-lg rounded-xl shadow-2xl overflow-hidden">
+    <div id="modalEditar" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-stretch sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true">
+        <div class="bg-white w-full sm:max-w-lg sm:rounded-xl shadow-2xl overflow-y-auto max-h-screen sm:max-h-[90vh]">
             <div class="bg-blue-50 px-6 py-4 border-b flex justify-between items-center">
                 <h3 class="text-lg font-bold text-blue-900">Editar colaborador</h3>
-                <button onclick="cerrarModal('modalEditar')" class="text-blue-400 text-2xl font-bold">&times;</button>
+                <button onclick="cerrar('modalEditar')" class="text-blue-400 text-2xl font-bold" aria-label="Cerrar">&times;</button>
             </div>
             <form method="POST" class="p-6">
                 {% csrf_token %}<input type="hidden" name="action" value="editar"><input type="hidden" name="id_empleado" id="edit_id">
-                <div class="grid grid-cols-2 gap-4 text-sm">
-                    <label>RUT<input name="rut" id="edit_rut" readonly class="w-full px-3 py-2 border rounded-lg mt-1 bg-gray-50"></label>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+                    <label>RUT<input id="edit_rut" readonly class="w-full px-3 py-2 border rounded-lg mt-1 bg-gray-50"></label>
                     <label>Nombre completo<input name="nombre_completo" id="edit_nombre" required class="w-full px-3 py-2 border rounded-lg mt-1"></label>
-                    <label>Sucursal<input name="sucursal" id="edit_sucursal" required class="w-full px-3 py-2 border rounded-lg mt-1"></label>
-                    <label>Cargo operativo<input name="cargo_operativo" id="edit_cargo" required class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                    <label>Sucursal<input name="sucursal" id="edit_sucursal" required list="sucursales" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                    <label>Cargo operativo<input name="cargo_operativo" id="edit_cargo" required list="cargos" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
                     <label>Tipo de jornada
                         <select name="tipo_jornada" id="edit_jornada" class="w-full px-3 py-2 border rounded-lg mt-1">
                             <option value="FT">Full-Time (40 hrs)</option><option value="PT30">Part-Time (30 hrs)</option><option value="PT20">Part-Time (20 hrs)</option>
@@ -144,28 +299,64 @@
                         <select name="estado_activo" id="edit_estado" class="w-full px-3 py-2 border rounded-lg mt-1">
                             <option value="True">Activo</option><option value="False">Inactivo (baja lógica)</option>
                         </select></label>
+                    <label class="sm:col-span-2">Correo electrónico<input name="email" id="edit_email" type="email" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
                 </div>
                 <div class="mt-6 flex justify-end gap-3">
-                    <button type="button" onclick="cerrarModal('modalEditar')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
+                    <button type="button" onclick="cerrar('modalEditar')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
                     <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Actualizar</button>
                 </div>
             </form>
         </div>
     </div>
 
+    <!-- MODAL DE ACCESO -->
+    <div id="modalAcceso" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-stretch sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true">
+        <div class="bg-white w-full sm:max-w-md sm:rounded-xl shadow-2xl overflow-y-auto max-h-screen sm:max-h-[90vh]">
+            <div class="bg-gray-50 px-6 py-4 border-b flex justify-between items-center">
+                <h3 class="text-lg font-bold text-gray-800" id="acceso_titulo">Acceso</h3>
+                <button onclick="cerrar('modalAcceso')" class="text-gray-400 text-2xl font-bold" aria-label="Cerrar">&times;</button>
+            </div>
+            <form method="POST" class="p-6 text-sm space-y-3">
+                {% csrf_token %}<input type="hidden" name="action" value="acceso"><input type="hidden" name="id_empleado" id="acceso_id">
+                <p id="acceso_texto" class="text-gray-600"></p>
+                <label id="acceso_rol" class="block">Rol de acceso
+                    <select name="rol" class="w-full px-3 py-2 border rounded-lg mt-1"><option>Operario</option><option>Supervisor</option><option>Administrador</option></select></label>
+                <label class="flex gap-2 items-start" id="acceso_inv"><input type="radio" name="metodo" value="invitacion" class="mt-1">
+                    <span><strong>Enviar invitación por correo</strong> a <span id="acceso_email"></span></span></label>
+                <label class="flex gap-2 items-start"><input type="radio" name="metodo" value="temporal" class="mt-1" id="acceso_temp">
+                    <span><strong>Generar contraseña temporal</strong> (deberá cambiarla al ingresar)</span></label>
+                <p class="text-xs text-gray-500">La contraseña anterior deja de servir de inmediato.</p>
+                <div class="pt-3 flex justify-end gap-3">
+                    <button type="button" onclick="cerrar('modalAcceso')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
+                    <button type="submit" class="px-4 py-2 bg-blue-600 text-white rounded-lg">Confirmar</button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <datalist id="sucursales">{% regroup empleados|dictsort:"sucursal" by sucursal as grupos %}{% for g in grupos %}<option value="{{ g.grouper }}">{% endfor %}</datalist>
+    <datalist id="cargos">{% regroup empleados|dictsort:"cargo_operativo" by cargo_operativo as grupos %}{% for g in grupos %}<option value="{{ g.grouper }}">{% endfor %}</datalist>
+
     <script>
-        function abrirModalCrear() {
-            const modal = document.getElementById('modalCrear');
-            modal.classList.remove('hidden');
-            modal.querySelector('[aria-invalid="true"], #id_rut').focus();
-        }
-        document.querySelector('#modalCrear [aria-invalid="true"]')?.focus();
-        function abrirModalEditar(d) {
+        function abrir(id) { document.getElementById(id).classList.remove('hidden'); }
+        function cerrar(id) { document.getElementById(id).classList.add('hidden'); }
+        function abrirEditar(d) {
             edit_id.value = d.id; edit_rut.value = d.rut; edit_nombre.value = d.nombre; edit_sucursal.value = d.sucursal;
-            edit_cargo.value = d.cargo; edit_jornada.value = d.jornada; edit_estado.value = d.estado;
-            document.getElementById('modalEditar').classList.remove('hidden');
+            edit_cargo.value = d.cargo; edit_jornada.value = d.jornada; edit_estado.value = d.estado; edit_email.value = d.email;
+            abrir('modalEditar');
         }
-        function cerrarModal(id) { document.getElementById(id).classList.add('hidden'); }
+        function abrirAcceso(d) {
+            acceso_id.value = d.id;
+            acceso_titulo.textContent = (d.cuenta ? 'Restablecer acceso de ' : 'Crear acceso para ') + d.nombre;
+            acceso_texto.textContent = d.cuenta ? 'Elija cómo recibirá su nueva contraseña.' : 'Se creará su cuenta con el RUT como usuario.';
+            acceso_rol.style.display = d.cuenta ? 'none' : '';
+            acceso_email.textContent = d.email || '';
+            acceso_inv.style.display = d.email ? '' : 'none';
+            (d.email ? acceso_inv.querySelector('input') : acceso_temp).checked = true;
+            abrir('modalAcceso');
+        }
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') ['modalCrear', 'modalEditar', 'modalAcceso'].forEach(cerrar); });
+        document.querySelector('#modalCrear [aria-invalid="true"]')?.focus();
     </script>
 </body>
 </html>

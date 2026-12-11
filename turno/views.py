@@ -138,7 +138,6 @@ def inicio_supervisor(request):
     domingo = lunes + timedelta(days=6)
     turnos = AsignacionTurno.objects.filter(fecha_ejecucion__range=(lunes, domingo))
     return render(request, 'turno/inicio_supervisor.html', {
-        'menu_administrador': tiene_rol(request.user, 'Administrador'),
         'lunes': lunes, 'domingo': domingo,
         'publicados': turnos.filter(publicado=True).count(),
         'borradores': turnos.filter(publicado=False).count(),
@@ -161,11 +160,20 @@ def panel_supervisor(request):
         'emisor', 'receptor', 'turno_original__turno')
     if sucursal:
         pendientes = pendientes.filter(emisor__sucursal=sucursal)
+    empleados = list(Empleado.objects.filter(sucursal=sucursal, estado_activo=True))
+    topes = {}
+    for e in empleados:  # un cálculo por tipo de jornada, no por colaborador
+        if e.tipo_jornada not in topes:
+            topes[e.tipo_jornada] = S.MotorReglasDT.obtener_tope_horas(e)
+    datos = [{'id': str(e.pk), 'nombre': e.nombre_completo, 'cargo': e.cargo_operativo,
+              'jornada': e.get_tipo_jornada_display(), 'tope': topes[e.tipo_jornada]} for e in empleados]
     return render(request, 'turno/supervisor.html', {
-        'menu_administrador': tiene_rol(request.user, 'Administrador'),
-        'sucursal': sucursal, 'sucursales': sucursales, 'pendientes': pendientes,
-        'empleados': Empleado.objects.filter(sucursal=sucursal, estado_activo=True),
-        'catalogo': TurnoCatalogo.objects.all()})
+        'sucursal': sucursal, 'sucursales': sucursales, 'pendientes': pendientes, 'empleados': empleados,
+        'datos_empleados': datos, 'cargos': sorted({e.cargo_operativo for e in empleados}),
+        'catalogo': TurnoCatalogo.objects.filter(activo=True),
+        'codigos_catalogo': list(TurnoCatalogo.objects.order_by('id_turno').values_list('codigo_turno', flat=True)),
+        'horarios_catalogo': [{'inicio': f'{t.hora_inicio:%H:%M}', 'fin': f'{t.hora_fin:%H:%M}'}
+                              for t in TurnoCatalogo.objects.filter(activo=True)]})
 
 
 @rol_requerido('Supervisor', 'Administrador')
@@ -204,66 +212,173 @@ def exportar_csv(request):
     return resp
 
 
-# ----------------------------------------------------------------------------- administración (RF-02)
-def _guardar_colaborador(autor, form):
+# ----------------------------------------------------------------------------- administración (RF-02, RNF-10)
+def _enviar_invitacion(request, user):
+    """Envía al colaborador el enlace para definir su contraseña. Devuelve el enlace."""
+    from django.conf import settings
+    from django.contrib.auth.tokens import default_token_generator
+    from django.core.mail import send_mail
+    from django.urls import reverse
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+    enlace = request.build_absolute_uri(reverse('activar-cuenta', args=[
+        urlsafe_base64_encode(force_bytes(user.pk)), default_token_generator.make_token(user)]))
+    send_mail('Activa tu cuenta de Amaus Turnos',
+              f'Hola {user.first_name}:\n\nSe creó tu cuenta en Amaus Turnos. Tu usuario es tu RUT ({user.username}).\n'
+              f'Para crear tu contraseña, ingresa al siguiente enlace (vence en 72 horas y sirve una sola vez):\n\n{enlace}\n\n'
+              'Si no esperabas este correo, ignóralo.', settings.DEFAULT_FROM_EMAIL, [user.email])
+    return enlace
+
+
+def _informar_acceso(request, empleado, user, clave, metodo):
+    """Guarda en la sesión (en el servidor, no en una cookie) el dato que el administrador debe ver una sola vez."""
+    from django.conf import settings
+    dato = {'nombre': empleado.nombre_completo, 'usuario': user.username, 'metodo': metodo}
+    if metodo == 'temporal':
+        dato['clave'] = clave
+    else:
+        enlace = _enviar_invitacion(request, user)
+        dato['email'] = user.email
+        if settings.DEBUG:
+            dato['enlace'] = enlace  # solo en desarrollo, donde los correos no salen del servidor
+    request.session['acceso_generado'] = dato
+
+
+def _guardar_colaborador(request, form):
+    """Crea la ficha y su cuenta de acceso en una sola transacción. Devuelve el colaborador o None si hubo conflicto."""
     colaborador = form.instance
-    usuario = colaborador.rut.lower()
-    clave = form.cleaned_data['password']
+    metodo, rol = form.cleaned_data['metodo'], form.cleaned_data['rol']
     try:
         with transaction.atomic():
             form.save()
-            if clave:
-                cuenta = User.objects.create_user(
-                    username=usuario, password=clave, first_name=colaborador.nombre_completo)
-                cuenta.groups.add(Group.objects.get(name=form.cleaned_data['rol']))
-                colaborador.usuario = cuenta
-                colaborador.save(update_fields=['usuario'])
             datos = {campo: form.cleaned_data[campo] for campo in ('rut', 'nombre_completo', 'sucursal',
-                                                                   'cargo_operativo', 'tipo_jornada')}
-            S.registrar(autor, 'CREAR_COLABORADOR', None, {**datos, 'cuenta': bool(clave)})
+                                                                   'cargo_operativo', 'tipo_jornada', 'email')}
+            S.registrar(request.user, 'CREAR_COLABORADOR', None, {**datos, 'rol': rol, 'metodo': metodo})
+            user, clave = S.preparar_acceso(request.user, colaborador, rol, metodo)
+            _informar_acceso(request, colaborador, user, clave, metodo)
     except IntegrityError:
         if Empleado.objects.filter(rut=colaborador.rut).exists():
             form.add_error('rut', 'Ya existe un colaborador con este RUT.')
-        elif clave and User.objects.filter(username__iexact=usuario).exists():
+        elif User.objects.filter(username__iexact=colaborador.rut.lower()).exists():
             form.add_error('rut', 'Ya existe una cuenta con este RUT.')
         else:
             raise
-        return False
-    return True
+        return None
+    except S.ErrorNegocio as e:
+        form.add_error(None, e.mensaje)
+        return None
+    return colaborador
 
 
 @rol_requerido('Administrador')
 def panel_administrador(request):
     accion = request.POST.get('action') if request.method == 'POST' else None
     form_crear = AltaColaboradorForm(request.POST if accion == 'crear' else None)
-    if accion == 'crear' and form_crear.is_valid() and _guardar_colaborador(request.user, form_crear):
+    if accion == 'crear' and form_crear.is_valid() and _guardar_colaborador(request, form_crear):
         messages.success(request, f'Colaborador {form_crear.instance.nombre_completo} registrado.')
         return redirect('panel-administrador')
-    if accion == 'editar':
+    if accion in ('acceso', 'editar'):
+        action = accion
         datos = {k: (request.POST.get(k) or '').strip() for k in
-                 ('rut', 'nombre_completo', 'sucursal', 'cargo_operativo', 'tipo_jornada')}
+                 ('nombre_completo', 'sucursal', 'cargo_operativo', 'tipo_jornada', 'email')}
         try:
-            emp = Empleado.objects.get(id_empleado=request.POST.get('id_empleado'))
-            anterior = {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo}
-            for k, v in datos.items():
-                setattr(emp, k, v)
-            emp.estado_activo = request.POST.get('estado_activo') == 'True'
-            emp.save()
-            if emp.usuario:
-                emp.usuario.is_active = emp.estado_activo  # baja lógica también bloquea el acceso
-                emp.usuario.save(update_fields=['is_active'])
-            S.registrar(request.user, 'EDITAR_COLABORADOR', anterior,
-                        {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo})
-            messages.success(request, f'Datos de {emp.nombre_completo} actualizados.')
-        except Exception as e:  # noqa: BLE001 - se informa al usuario sin detalles internos
-            messages.error(request, 'No se pudo guardar: verifique que el RUT no esté repetido y que los datos sean válidos.')
+            if action == 'acceso':
+                emp = get_object_or_404(Empleado, id_empleado=request.POST.get('id_empleado'))
+                metodo = request.POST.get('metodo') or 'temporal'
+                with transaction.atomic():
+                    user, clave = S.preparar_acceso(request.user, emp, request.POST.get('rol') or 'Operario', metodo)
+                    _informar_acceso(request, emp, user, clave, metodo)
+                messages.success(request, f'Acceso de {emp.nombre_completo} actualizado.')
+            elif action == 'editar':
+                emp = get_object_or_404(Empleado, id_empleado=request.POST.get('id_empleado'))
+                anterior = {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo}
+                for k, v in datos.items():
+                    setattr(emp, k, v)
+                emp.estado_activo = request.POST.get('estado_activo') == 'True'
+                emp.full_clean(exclude=['usuario'])
+                emp.save()
+                if emp.usuario:
+                    emp.usuario.is_active = emp.estado_activo  # baja lógica también bloquea el acceso
+                    emp.usuario.email = emp.email
+                    emp.usuario.save(update_fields=['is_active', 'email'])
+                S.registrar(request.user, 'EDITAR_COLABORADOR', anterior,
+                            {k: getattr(emp, k) for k in datos} | {'estado_activo': emp.estado_activo})
+                messages.success(request, f'Datos de {emp.nombre_completo} actualizados.')
+        except S.ErrorNegocio as e:
+            messages.error(request, e.mensaje)
+        except Exception:  # noqa: BLE001 - se informa al usuario sin detalles internos
+            messages.error(request, 'No se pudo guardar: revise que los datos sean válidos (por ejemplo, el formato del correo).')
         return redirect('panel-administrador')
 
     vista = 'colaboradores' if form_crear.is_bound else request.GET.get('vista', 'colaboradores')
-    ctx = {'vista': vista, 'empleados': Empleado.objects.select_related('usuario').all(), 'form_crear': form_crear}
+    ctx = {'vista': vista, 'acceso_generado': request.session.pop('acceso_generado', None), 'form_crear': form_crear}
     if vista == 'catalogo':
         ctx['catalogo'] = TurnoCatalogo.objects.all()
-        ctx['reglas'] = ReglaNormativa.objects.order_by('codigo')
+        ctx['reglas'] = [{'r': r, 'limites': S.LIMITES_REGLAS.get(r.codigo, (0, 999, False))}
+                         for r in ReglaNormativa.objects.order_by('codigo')]
+        ctx['en_uso'] = set(AsignacionTurno.objects.values_list('turno_id', flat=True).distinct())
     elif vista == 'auditoria':
-        ctx['bitacora'] = BitacoraAuditoria.objects.all()[:200]
+        from django.core.paginator import Paginator
+        from urllib.parse import urlencode
+        from . import auditoria as AU
+        filtros = {k: (request.GET.get(k) or '').strip() for k in ('usuario', 'categoria', 'desde', 'hasta')}
+        qs = BitacoraAuditoria.objects.all()
+        if filtros['usuario']:
+            qs = qs.filter(id_usuario=filtros['usuario'])
+        if filtros['categoria']:
+            qs = qs.filter(accion_realizada__in=[k for k, v in AU.ACCIONES.items() if v[2] == filtros['categoria']])
+        if parse_date(filtros['desde']):
+            qs = qs.filter(marca_temporal_utc__date__gte=parse_date(filtros['desde']))
+        if parse_date(filtros['hasta']):
+            qs = qs.filter(marca_temporal_utc__date__lte=parse_date(filtros['hasta']))
+        pagina = Paginator(qs, 40).get_page(request.GET.get('pagina'))
+        hoy = timezone.localdate()
+        ctx.update({'filas': AU.preparar(pagina.object_list), 'pagina': pagina, 'filtros': filtros,
+                    'hoy': hoy, 'ayer': hoy - timedelta(days=1),
+                    'usuarios_bitacora': BitacoraAuditoria.objects.order_by('id_usuario').values_list('id_usuario', flat=True).distinct(),
+                    'categorias': [(k, v[0]) for k, v in AU.CATEGORIAS.items() if k != 'otros'],
+                    'qs_filtros': urlencode({'vista': 'auditoria', **{k: v for k, v in filtros.items() if v}})})
+    else:
+        q = (request.GET.get('q') or '').strip()
+        empleados = Empleado.objects.select_related('usuario__perfil')
+        if q:
+            from django.db.models import Q
+            empleados = empleados.filter(Q(nombre_completo__icontains=q) | Q(rut__icontains=q) |
+                                         Q(sucursal__icontains=q) | Q(cargo_operativo__icontains=q))
+        ctx.update({'empleados': empleados, 'q': q})
     return render(request, 'turno/admin_dashboard.html', ctx)
+
+
+@rol_requerido('Administrador')
+def catalogo_turnos(request):
+    """Alta, edición, desactivación y eliminación de turnos del catálogo sin entrar a /admin."""
+    if request.method == 'POST':
+        action = request.POST.get('action')
+        turno = None
+        if request.POST.get('id_turno'):
+            turno = get_object_or_404(TurnoCatalogo, pk=request.POST.get('id_turno'))
+        try:
+            if action in ('crear', 'editar'):
+                t = S.guardar_turno_catalogo(request.user, request.POST, turno if action == 'editar' else None)
+                messages.success(request, f'Turno {t.codigo_turno} guardado.')
+            elif action in ('activar', 'desactivar') and turno:
+                S.cambiar_estado_turno_catalogo(request.user, turno, action == 'activar')
+                messages.success(request, f'Turno {turno.codigo_turno} {"activado" if action == "activar" else "desactivado"}.')
+            elif action == 'eliminar' and turno:
+                S.eliminar_turno_catalogo(request.user, turno)
+                messages.success(request, 'Turno eliminado.')
+        except S.ErrorNegocio as e:
+            messages.error(request, e.mensaje)
+    return redirect('/administrador/?vista=catalogo')
+
+
+@rol_requerido('Administrador')
+def editar_regla(request, pk):
+    if request.method == 'POST':
+        regla = get_object_or_404(ReglaNormativa, pk=pk)
+        try:
+            S.actualizar_regla(request.user, regla, request.POST.get('valor'), request.POST.get('fuente'))
+            messages.success(request, f'Regla «{regla.descripcion}» actualizada a {regla.valor.normalize():f}.')
+        except S.ErrorNegocio as e:
+            messages.error(request, e.mensaje)
+    return redirect('/administrador/?vista=catalogo#reglas')

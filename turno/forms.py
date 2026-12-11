@@ -3,7 +3,6 @@ from itertools import cycle
 
 from django import forms
 from django.contrib.auth.models import User
-from django.contrib.auth.password_validation import validate_password
 from django.core.exceptions import ValidationError
 from django.db.models import Value
 from django.db.models.functions import Replace, Trim, Upper
@@ -21,21 +20,29 @@ class AltaColaboradorForm(forms.ModelForm):
         label='Rol de acceso', choices=[(rol, rol) for rol in reversed(ROLES)],
         initial='Operario', required=False,
     )
-    password = forms.CharField(
-        label='Contraseña inicial', required=False, strip=False, min_length=8,
-        widget=forms.PasswordInput(attrs={'autocomplete': 'new-password'}),
+    # Toda ficha nace con cuenta de acceso; el administrador nunca escribe ni conoce la contraseña definitiva.
+    metodo = forms.ChoiceField(
+        label='¿Cómo obtendrá su contraseña?', widget=forms.RadioSelect, initial='invitacion',
+        choices=[('invitacion', 'Enviar invitación por correo (recomendado): crea su propia contraseña desde un enlace.'),
+                 ('temporal', 'Generar contraseña temporal: se muestra una sola vez y deberá cambiarla al ingresar.')],
     )
 
     class Meta:
         model = Empleado
-        fields = ('rut', 'nombre_completo', 'sucursal', 'cargo_operativo', 'tipo_jornada', 'rol', 'password')
-        labels = {'tipo_jornada': 'Tipo de jornada'}
+        fields = ('rut', 'nombre_completo', 'sucursal', 'cargo_operativo', 'tipo_jornada', 'rol', 'email', 'metodo')
+        labels = {'tipo_jornada': 'Tipo de jornada', 'email': 'Correo electrónico'}
         error_messages = {'rut': {'unique': 'Ya existe un colaborador con este RUT.'}}
 
     def __init__(self, *args, **kwargs):
         super().__init__(*args, **kwargs)
-        for campo in self.fields.values():
-            campo.widget.attrs['class'] = 'w-full px-3 py-2 border rounded-lg mt-1'
+        for nombre, campo in self.fields.items():
+            if nombre != 'metodo':
+                campo.widget.attrs['class'] = 'w-full px-3 py-2 border rounded-lg mt-1'
+        if not self.is_bound:  # el modelo usa «S/N» como valor de respaldo; el formulario parte en blanco
+            self.initial.update({'sucursal': '', 'cargo_operativo': ''})
+        self.fields['email'].widget.attrs['placeholder'] = 'nombre@correo.cl'
+        self.fields['sucursal'].widget.attrs['list'] = 'sucursales'
+        self.fields['cargo_operativo'].widget.attrs['list'] = 'cargos'
 
     def clean_rut(self):
         valor = self.cleaned_data['rut'].upper()
@@ -66,14 +73,9 @@ class AltaColaboradorForm(forms.ModelForm):
 
     def clean(self):
         datos = super().clean()
-        clave = datos.get('password')
         rut = datos.get('rut')
-        if clave:
-            cuenta = User(username=(rut or '').lower(), first_name=datos.get('nombre_completo', ''))
-            try:
-                validate_password(clave, user=cuenta)
-            except ValidationError as error:
-                self.add_error('password', error)
-            if rut and User.objects.filter(username__iexact=cuenta.username).exists():
-                self.add_error('rut', 'Ya existe una cuenta con este RUT.')
+        if rut and User.objects.filter(username__iexact=rut.lower()).exists():
+            self.add_error('rut', 'Ya existe una cuenta con este RUT.')
+        if datos.get('metodo') == 'invitacion' and not datos.get('email'):
+            self.add_error('email', 'Para enviar la invitación, ingresa el correo del colaborador.')
         return datos

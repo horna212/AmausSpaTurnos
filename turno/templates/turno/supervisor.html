@@ -3,68 +3,128 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Amaus Turnos | Planificación</title>
+    <title>Amaus - Panel de Supervisor</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include 'turno/_tema_head.html' %}
     <!-- FullCalendar, edición estándar (licencia MIT) -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/core@6.1.10/locales/es.global.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/luxon@3.5.0/build/global/luxon.min.js"></script>
-    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/luxon3@6.1.10/index.global.min.js"></script>
+    <style>
+        .celda:hover .agregar { opacity: 1; }
+        .pestana { writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; gap: .4rem;
+                   padding: .9rem .45rem; background: #1e3a8a; color: #fff; font-size: .8rem; font-weight: 600;
+                   border-radius: 0 .6rem .6rem 0; box-shadow: -2px 2px 6px rgba(0,0,0,.25); margin-right: -1px; }
+        .pestana:hover, .pestana[aria-selected="true"] { background: #2563eb; }
+        #cajon { --ancho: min(22rem, calc(100vw - 3rem)); transform: translateX(var(--ancho)); }
+        #cajon .panel-ancho { width: var(--ancho); }
+        #cajon.abierto { transform: translateX(0); }
+        @media (max-width: 767px) { .pestana { padding: .7rem .35rem; font-size: .72rem; } }
+        /* Efectos sutiles al pasar el mouse: indican qué se puede pulsar */
+        .chip, .fc .fc-event { cursor: pointer; transition: transform .14s ease, box-shadow .14s ease, filter .14s ease; }
+        .chip:hover, .chip:focus-visible, .fc .fc-timegrid-event:hover, .fc .fc-daygrid-event:hover, .fc .fc-list-event:hover {
+            transform: translateY(-1px); filter: brightness(1.1); box-shadow: 0 6px 14px rgba(0, 0, 0, .28); z-index: 6 !important; }
+        .chip:active, .fc .fc-event:active { transform: translateY(0); filter: brightness(.97); }
+        #grilla tbody tr { transition: background-color .14s ease; }
+        #grilla tbody tr:hover { background-color: rgba(59, 130, 246, .06); }
+        .celda { transition: background-color .14s ease; }
+        .celda:hover { background-color: rgba(59, 130, 246, .10); }
+        .agregar { transition: opacity .14s ease, transform .14s ease, color .14s ease; }
+        .agregar:hover { transform: scale(1.25); }
+        .fc .fc-timegrid-slot:hover { background-color: rgba(59, 130, 246, .06); }
+        .pestana { transition: background-color .15s ease, padding .15s ease; }
+        .pestana:hover { padding-left: .7rem; }
+        @media (prefers-reduced-motion: reduce) {
+            .chip, .fc .fc-event, .agregar, .pestana { transition: none; }
+            .chip:hover, .fc .fc-event:hover, .agregar:hover { transform: none; }
+        }
+        .col-hoy { background-color: rgba(250, 204, 21, .14); }
+        .chip-borrador { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.18) 0 6px, transparent 6px 12px); }
+    </style>
 </head>
-<body class="flex min-h-screen flex-col bg-gray-50 font-sans text-gray-800 antialiased lg:h-screen lg:flex-row lg:overflow-hidden">
-{% include 'turno/menu_gestion.html' with menu_administrador=menu_administrador seccion='planificacion' %}
-<main class="min-w-0 flex-1 lg:overflow-y-auto">
-<header class="bg-blue-900 text-white p-4 shadow-md flex flex-wrap justify-between items-center gap-3">
-    <div class="flex flex-wrap items-center gap-4">
-        {% if menu_administrador %}
-        <a href="{% url 'inicio' %}" class="rounded-lg border border-blue-400 px-3 py-2 text-sm hover:bg-blue-800">Volver al inicio</a>
-        {% endif %}
-        <h1 class="text-2xl font-bold">Planificación de turnos</h1>
-    </div>
-    <div class="flex flex-wrap gap-3 items-center text-sm">
-        {% if sucursales %}
+<body class="bg-gray-50 text-gray-800 font-sans antialiased flex h-screen overflow-hidden">
+{% include 'turno/_barra.html' with activo='planificacion' %}
+
+<div class="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto">
+<header class="bg-blue-900 text-white px-3 md:px-4 py-3 shadow-md flex flex-wrap gap-2 md:gap-3 justify-between items-center sticky top-0 z-20">
+    <div class="flex items-center gap-1">{% include 'turno/_boton_menu.html' %}
+        <h1 class="text-xl md:text-2xl font-bold">Planificación<span class="hidden sm:inline"> de turnos</span></h1></div>
+    <div class="flex gap-2 items-center text-sm">
         <form method="get">
-            <label for="sucursal">Sucursal</label>
-            <select id="sucursal" name="sucursal" onchange="this.form.submit()" class="text-gray-800 rounded px-2 py-1">
+            <label class="sr-only" for="selSucursal">Sucursal</label>
+            <select id="selSucursal" name="sucursal" onchange="this.form.submit()" class="text-gray-800 rounded px-2 py-1">
                 {% for s in sucursales %}<option value="{{ s }}" {% if s == sucursal %}selected{% endif %}>{{ s }}</option>{% endfor %}
             </select>
         </form>
-        {% endif %}
+        <div class="flex md:hidden">{% include 'turno/_menu_usuario.html' %}</div>
     </div>
 </header>
 
-<div class="mx-auto max-w-screen-2xl p-4 grid gap-4 xl:grid-cols-[minmax(0,1fr)_17rem]">
-    <section class="min-w-0 bg-white p-4 rounded-lg shadow border">
-        <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <h2 class="font-semibold">Calendario</h2>
-            <button id="btnNuevo" type="button" {% if not empleados or not catalogo %}disabled{% endif %} class="rounded-lg bg-blue-700 px-4 py-2 font-semibold text-white hover:bg-blue-800 disabled:opacity-50">Asignar turno</button>
+<main class="p-2 pr-12 md:p-4 md:pr-14">
+    <section class="flex-1 min-w-0 bg-white p-3 md:p-4 rounded-lg shadow border">
+        <div class="flex flex-wrap gap-2 items-center mb-3 text-sm">
+            <button id="btnNuevo" type="button" {% if not empleados or not catalogo %}disabled{% endif %}
+                    class="order-first sm:order-none px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50">+ Asignar turno</button>
+            <div class="inline-flex rounded-lg border overflow-hidden" role="group" aria-label="Tipo de vista">
+                <button id="vistaGrilla" type="button" onclick="cambiarVista('grilla')" class="px-3 py-1.5">👥 <span class="hidden sm:inline">Por colaborador</span><span class="sm:hidden">Personas</span></button>
+                <button id="vistaCalendario" type="button" onclick="cambiarVista('calendario')" class="px-3 py-1.5 border-l">📅 Calendario</button>
+            </div>
+            <label class="sr-only" for="filtroCargo">Cargo</label>
+            <select id="filtroCargo" class="border rounded-lg px-2 py-1.5">
+                <option value="">Todos los cargos</option>{% for c in cargos %}<option>{{ c }}</option>{% endfor %}
+            </select>
+            <label class="sr-only" for="filtroTexto">Buscar colaborador</label>
+            <input id="filtroTexto" type="search" placeholder="Buscar colaborador…" class="border rounded-lg px-3 py-1.5 flex-1 min-w-[8rem] sm:flex-none sm:w-48">
+            <label id="opcIndividual" class="hidden items-center gap-2 ml-auto select-none" title="Por defecto el calendario agrupa a las personas por turno">
+                <input id="chkIndividual" type="checkbox" class="w-4 h-4"> Ver turnos individuales</label>
+            <div id="navSemana" class="flex items-center gap-1 ml-auto">
+                <button type="button" onclick="moverSemana(-1)" class="px-2 py-1 border rounded" aria-label="Semana anterior">‹</button>
+                <button type="button" onclick="moverSemana(0)" class="px-2 py-1 border rounded">Hoy</button>
+                <button type="button" onclick="moverSemana(1)" class="px-2 py-1 border rounded" aria-label="Semana siguiente">›</button>
+                <span id="tituloSemana" class="ml-2 font-semibold"></span>
+            </div>
         </div>
         {% if not empleados %}
-        <p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, esta sucursal necesita al menos un colaborador activo.</p>
+        <p class="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, esta sucursal necesita al menos un colaborador activo.</p>
         {% elif not catalogo %}
-        <p class="mb-4 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, agrega al menos un horario al catálogo.</p>
+        <p class="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, agrega al menos un horario en «Turnos y reglas».</p>
         {% endif %}
-        <div id="aviso" role="status" class="hidden mb-3 p-3 rounded text-sm"></div>
-        <p id="sinTurnos" class="hidden mb-3 text-sm text-gray-600">No hay turnos en este período para la sucursal seleccionada.</p>
-        <div class="overflow-x-auto pb-1">
-            <div id="calendar" class="min-w-[38rem]"></div>
-        </div>
+        <div id="aviso" class="hidden mb-3 p-3 rounded text-sm" role="status"></div>
+
+        <div id="grilla" class="overflow-auto max-h-[75vh] border rounded-lg"></div>
+        <p id="leyenda" class="text-xs text-gray-500 mt-2">Turno con franjas = borrador (aún no publicado). La última columna muestra las horas de la semana frente al tope del contrato.</p>
+        <div id="calendar" class="hidden"></div>
     </section>
-    <aside class="space-y-4">
-        <div class="bg-white p-4 rounded-lg shadow border">
-            <h2 class="font-bold border-b pb-2 mb-3">Cobertura por día</h2>
-            <div id="cobertura" class="max-h-64 overflow-y-auto space-y-1 text-sm text-gray-500">Cargando…</div>
-        </div>
+</main>
+</div>
 
-        <div class="bg-white p-4 rounded-lg shadow border text-sm space-y-2">
-            <h2 class="font-bold border-b pb-2 mb-1">Acciones</h2>
-            <p class="text-gray-500">También puedes seleccionar un horario en el calendario. Arrastra un turno para moverlo o ajustar su duración.</p>
-            <button id="btnPublicar" type="button" disabled class="w-full bg-green-700 hover:bg-green-800 text-white font-semibold py-2 rounded disabled:opacity-50">Publicar turnos del período</button>
-            <a id="btnCsv" class="hidden text-center w-full bg-gray-100 hover:bg-gray-200 py-2 rounded border">Exportar turnos a CSV</a>
-        </div>
-
-        <div class="bg-white p-4 rounded-lg shadow border text-sm">
-            <h2 class="font-bold border-b pb-2 mb-3">Permutas pendientes</h2>
+<!-- Cajón lateral derecho: pestañas que despliegan cobertura, acciones y permutas -->
+<div id="cajon" class="fixed top-16 right-0 bottom-4 z-30 flex items-start transition-transform duration-300" aria-label="Paneles de apoyo">
+    <div class="flex flex-col gap-2 mt-4" role="tablist" aria-orientation="vertical">
+        <button type="button" class="pestana" data-panel="pCobertura" role="tab" aria-controls="pCobertura" aria-selected="false">
+            <span>Control de cobertura</span><span id="puntoCobertura" class="hidden w-2 h-2 rounded-full bg-red-500" title="Hay días con subcobertura"></span></button>
+        <button type="button" class="pestana" data-panel="pAcciones" role="tab" aria-controls="pAcciones" aria-selected="false"><span>Acciones</span></button>
+        <button type="button" class="pestana" data-panel="pPermutas" role="tab" aria-controls="pPermutas" aria-selected="false">
+            <span>Permutas</span>{% if pendientes %}<span class="bg-red-500 text-white text-[10px] font-bold rounded-full w-5 h-5 flex items-center justify-center" style="writing-mode: horizontal-tb">{{ pendientes|length }}</span>{% endif %}</button>
+    </div>
+    <div class="panel-ancho h-full bg-white border-l shadow-2xl rounded-l-xl overflow-y-auto">
+        <section id="pCobertura" role="tabpanel" class="panel-cajon p-4 hidden">
+            <div class="flex justify-between items-center border-b pb-2 mb-3"><h2 class="font-bold">Control de cobertura (RF-06)</h2>
+                <button type="button" onclick="cerrarCajon()" class="text-gray-400 text-xl" aria-label="Cerrar">&times;</button></div>
+            <div id="cobertura" class="space-y-1 text-sm text-gray-500">Cargando…</div>
+            <p class="text-xs text-gray-500 mt-3">Turnos asignados por día frente a la dotación mínima de la regla DOTACION_MIN_DIA.</p>
+        </section>
+        <section id="pAcciones" role="tabpanel" class="panel-cajon p-4 hidden text-sm space-y-2">
+            <div class="flex justify-between items-center border-b pb-2 mb-1"><h2 class="font-bold text-base">Acciones</h2>
+                <button type="button" onclick="cerrarCajon()" class="text-gray-400 text-xl" aria-label="Cerrar">&times;</button></div>
+            <ul class="text-gray-500 list-disc pl-5 space-y-1">
+                <li><strong>Por colaborador:</strong> use «+» para asignar y haga clic en un turno para eliminarlo.</li>
+                <li><strong>Calendario:</strong> cada bloque agrupa a las personas de un turno; haga clic para ver quiénes son. Active «Ver turnos individuales» para moverlos arrastrando.</li>
+            </ul>
+            <button id="btnPublicar" class="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-2 rounded">Publicar semana visible (RF-07)</button>
+            <a id="btnCsv" href="#" class="block text-center w-full bg-gray-100 hover:bg-gray-200 py-2 rounded border">Exportar semana a CSV (RF-13)</a>
+        </section>
+        <section id="pPermutas" role="tabpanel" class="panel-cajon p-4 hidden text-sm">
+            <div class="flex justify-between items-center border-b pb-2 mb-3"><h2 class="font-bold text-base">Permutas por aprobar (RF-12)</h2>
+                <button type="button" onclick="cerrarCajon()" class="text-gray-400 text-xl" aria-label="Cerrar">&times;</button></div>
             {% for m in messages %}<div class="mb-2 p-2 rounded {% if m.tags == 'error' %}bg-red-100 text-red-800{% else %}bg-green-100 text-green-800{% endif %}">{{ m }}</div>{% endfor %}
             {% for p in pendientes %}
             <div class="border rounded p-2 mb-3">
@@ -79,15 +139,14 @@
                 </form>
             </div>
             {% empty %}<p class="text-gray-500">No hay solicitudes pendientes.</p>{% endfor %}
-        </div>
-    </aside>
-
+        </section>
+    </div>
 </div>
-</main>
 
-<dialog id="modal" aria-labelledby="tituloModal" class="m-auto w-[calc(100%-2rem)] max-w-md rounded-xl p-6 shadow-2xl backdrop:bg-black/50">
-    <form id="formTurno">
-        <h2 id="tituloModal" class="text-lg font-bold mb-4">Asignar turno</h2>
+<!-- Modal para asignar un turno -->
+<div id="modal" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="tituloModal">
+    <form id="formTurno" class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 max-h-[90vh] overflow-y-auto">
+        <h3 id="tituloModal" class="text-lg font-bold mb-4">Asignar turno</h3>
         <label class="block text-sm mb-3">Colaborador
             <select id="selEmpleado" required class="w-full border rounded p-2 mt-1">
                 {% for e in empleados %}<option value="{{ e.pk }}">{{ e.nombre_completo }} — {{ e.cargo_operativo }} ({{ e.get_tipo_jornada_display }})</option>{% endfor %}
@@ -99,223 +158,437 @@
             </select></label>
         <fieldset id="camposCatalogo">
             <label class="block text-sm mb-3">Fecha del turno
-                <input id="fechaTurno" type="date" required class="w-full border rounded p-2 mt-1">
-            </label>
+                <input id="fechaTurno" type="date" required class="w-full border rounded p-2 mt-1"></label>
         </fieldset>
         <fieldset id="camposPersonalizados" hidden disabled>
-            <label class="block text-sm mb-3">Inicio
-                <input id="inicioTurno" type="datetime-local" required class="w-full border rounded p-2 mt-1">
-            </label>
-            <label class="block text-sm mb-3">Término
-                <input id="finTurno" type="datetime-local" required class="w-full border rounded p-2 mt-1">
-            </label>
+            <label class="block text-sm mb-3">Inicio<input id="inicioTurno" type="datetime-local" required class="w-full border rounded p-2 mt-1"></label>
+            <label class="block text-sm mb-3">Término<input id="finTurno" type="datetime-local" required class="w-full border rounded p-2 mt-1"></label>
         </fieldset>
         <p id="errorAsignacion" role="alert" class="mb-3 hidden rounded bg-red-50 p-3 text-sm text-red-800"></p>
         <div class="flex justify-end gap-2">
             <button id="btnCancelar" type="button" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
-            <button id="btnGuardar" type="submit" class="px-4 py-2 bg-blue-700 text-white rounded disabled:opacity-50">Guardar turno</button>
+            <button id="btnGuardar" type="submit" class="px-4 py-2 bg-blue-600 text-white rounded disabled:opacity-50">Guardar turno</button>
         </div>
     </form>
-</dialog>
+</div>
 
+<!-- Modal de confirmación (publicar) -->
+<div id="modalConfirmar" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4" role="dialog" aria-modal="true" aria-labelledby="tituloConfirmar">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+        <h3 id="tituloConfirmar" class="text-lg font-bold mb-2">Publicar turnos</h3>
+        <p id="textoConfirmar" class="text-sm text-gray-600 mb-4"></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" onclick="cerrarConfirmar()" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
+            <button type="button" id="btnConfirmar" class="px-4 py-2 bg-green-600 text-white rounded disabled:opacity-50">Publicar</button>
+        </div>
+    </div>
+</div>
+
+<!-- Modal con las personas de un bloque del calendario agrupado -->
+<div id="modalGrupo" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-md p-6 max-h-[85vh] flex flex-col">
+        <div class="flex justify-between items-start mb-3">
+            <div><h3 id="grupoTitulo" class="text-lg font-bold"></h3><p id="grupoSub" class="text-sm text-gray-500"></p></div>
+            <button type="button" onclick="cerrarGrupo()" class="text-gray-400 text-2xl" aria-label="Cerrar">&times;</button>
+        </div>
+        <ul id="grupoLista" class="divide-y overflow-y-auto text-sm"></ul>
+    </div>
+</div>
+
+<!-- Modal para confirmar la eliminación -->
+<div id="modalEliminar" class="fixed inset-0 bg-black bg-opacity-50 hidden items-center justify-center z-50 p-4">
+    <div class="bg-white rounded-xl shadow-2xl w-full max-w-sm p-6">
+        <h3 class="text-lg font-bold mb-2">Eliminar turno</h3>
+        <p id="textoEliminar" class="text-sm text-gray-600 mb-4"></p>
+        <div class="flex justify-end gap-2">
+            <button type="button" onclick="cerrarEliminar()" class="px-4 py-2 bg-gray-200 rounded">Cancelar</button>
+            <button type="button" id="btnConfirmarEliminar" class="px-4 py-2 bg-red-600 text-white rounded">Eliminar</button>
+        </div>
+    </div>
+</div>
+
+{{ datos_empleados|json_script:"datos-empleados" }}
+{{ codigos_catalogo|json_script:"codigos-catalogo" }}
+{{ horarios_catalogo|json_script:"horarios-catalogo" }}
 <script>
 const SUCURSAL = "{{ sucursal|escapejs }}";
 const CATALOGO_DEFECTO = "{{ catalogo.0.pk|default:'' }}";
-const ZONA = 'America/Santiago';
-const RUTAS = {
-    turnos: "{% url 'api-turnos' %}", publicar: "{% url 'api-publicar' %}",
-    cobertura: "{% url 'api-cobertura' %}", csv: "{% url 'exportar-csv' %}"
-};
-const porId = id => document.getElementById(id);
-const modal = porId('modal');
-const nuevo = porId('btnNuevo');
-const guardar = porId('btnGuardar');
-const publicar = porId('btnPublicar');
-const selectorTurno = porId('selTurno');
-const errorAsignacion = porId('errorAsignacion');
-let calendar;
-let turnoGuardandose = false;
-let cargandoTurnos = true;
-let cargaFallida = false;
+const EMPLEADOS = JSON.parse(document.getElementById('datos-empleados').textContent);
+const HORARIOS = JSON.parse(document.getElementById('horarios-catalogo').textContent);
+const COLORES_TURNO = ['#2563eb', '#d97706', '#7c3aed', '#059669', '#db2777', '#0891b2', '#65a30d', '#dc2626'];
+const CODIGOS = JSON.parse(document.getElementById('codigos-catalogo').textContent);
+const DIAS = ['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'];
 
+function csrf() { return document.cookie.split('; ').find(c => c.startsWith('csrftoken='))?.split('=')[1] || ''; }
 async function api(url, method, body) {
     try {
-        const token = document.querySelector('[name=csrfmiddlewaretoken]').value;
-        const r = await fetch(url, {
-            method, headers: {'Content-Type': 'application/json', 'X-CSRFToken': token},
-            body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin'
-        });
-        const data = r.headers.get('Content-Type')?.includes('application/json') ? await r.json() : {};
-        return {ok: r.ok, data};
-    } catch {
-        return {ok: false, data: {error: 'Revisa tu conexión e inténtalo de nuevo.'}};
+        const r = await fetch(url, {method, headers: {'Content-Type': 'application/json', 'X-CSRFToken': csrf()},
+                                    body: body ? JSON.stringify(body) : undefined, credentials: 'same-origin'});
+        let data = {}; try { data = await r.json(); } catch (e) {}
+        return {ok: r.ok, status: r.status, data};
+    } catch (e) {
+        return {ok: false, status: 0, data: {error: 'Revisa tu conexión e inténtalo de nuevo.'}};
     }
 }
-
 function mensajeError(data, alternativo) {
-    return [...new Set([data.error, data.detalle || data.detail].filter(Boolean))].join('. ') || alternativo;
+    return [...new Set([data.error, data.detalle || data.detail].filter(Boolean))].join(': ') || alternativo;
 }
-
 function aviso(texto, tipo) {
-    const el = porId('aviso');
+    const el = document.getElementById('aviso');
     el.className = 'mb-3 p-3 rounded text-sm ' + (tipo === 'ok' ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800');
     el.textContent = texto; el.classList.remove('hidden');
     clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), 7000);
 }
-
-function fecha(d) {
-    return luxon.DateTime.fromJSDate(d, {zone: ZONA}).toISODate();
+function esc(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
+function local(d) { // fecha local sin zona -> "YYYY-MM-DDTHH:MM:SS"
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+}
+function fecha(d) { return local(d).slice(0, 10); }
+function hora(d) { return d.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit', hour12: false}); }
+function lunesDe(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
+function sumarDias(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function colorTurno(codigo) { const i = CODIGOS.indexOf(codigo); if (i >= 0) return COLORES_TURNO[i % COLORES_TURNO.length]; let h = 0; for (const c of codigo) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORES_TURNO[h % COLORES_TURNO.length]; }
+function filtros() { return {cargo: document.getElementById('filtroCargo').value, texto: document.getElementById('filtroTexto').value.trim().toLowerCase()}; }
+function pasaFiltro(nombre, cargo) { const f = filtros(); return (!f.cargo || cargo === f.cargo) && (!f.texto || nombre.toLowerCase().includes(f.texto)); }
+function urlTurnos(desde, hasta) {
+    const f = filtros();
+    return `/api/turnos/?start=${encodeURIComponent(local(desde))}&end=${encodeURIComponent(local(hasta))}&sucursal=${encodeURIComponent(SUCURSAL)}` +
+           (f.cargo ? `&cargo=${encodeURIComponent(f.cargo)}` : '');
 }
 
-function periodo() {
-    const {currentStart, currentEnd} = calendar.view;
-    return {desde: fecha(currentStart), hasta: fecha(new Date(currentEnd.getTime() - 1)), sucursal: SUCURSAL};
-}
+let vista = 'grilla', semana = lunesDe(new Date()), seleccion = null, calendar, porEliminar = null;
+let diaSel = (new Date().getDay() + 6) % 7;            // día visible en el celular (0 = lunes)
+const esCelular = () => window.innerWidth < 768;
+try { vista = localStorage.getItem('amaus-vista-sup') || 'grilla'; } catch (e) {}
 
-function mostrarCampos() {
-    const personalizado = !selectorTurno.value;
-    const catalogo = porId('camposCatalogo');
-    const horas = porId('camposPersonalizados');
-    catalogo.hidden = catalogo.disabled = personalizado;
-    horas.hidden = horas.disabled = !personalizado;
-}
-
-function abrirModal(info) {
-    const dia = info ? info.startStr.slice(0, 10) : fecha(calendar.getDate());
-    const conHoras = info && !info.allDay;
-    porId('fechaTurno').value = dia;
-    porId('inicioTurno').value = conHoras ? info.startStr.slice(0, 16) : dia + 'T08:00';
-    porId('finTurno').value = conHoras ? info.endStr.slice(0, 16) : dia + 'T16:00';
-    selectorTurno.value = conHoras ? '' : CATALOGO_DEFECTO;
-    errorAsignacion.classList.add('hidden');
-    mostrarCampos();
-    modal.showModal();
-}
-
-function mostrarErrorAsignacion(texto) {
-    errorAsignacion.textContent = texto;
-    errorAsignacion.classList.remove('hidden');
-}
-
-async function asignar(event) {
-    event.preventDefault();
-    if (turnoGuardandose) return;
-    const turno = selectorTurno.value;
-    const body = {empleado_id: porId('selEmpleado').value, turno_id: turno || CATALOGO_DEFECTO};
-    if (turno) {
-        body.fecha_ejecucion = porId('fechaTurno').value;
-    } else {
-        body.inicio = porId('inicioTurno').value;
-        body.fin = porId('finTurno').value;
-        if (body.fin <= body.inicio) {
-            mostrarErrorAsignacion('El término debe ser posterior al inicio.');
-            return;
+// ----------------------------------------------------------------- vista por colaborador (una fila por persona)
+async function cargarGrilla() {
+    const fin = sumarDias(semana, 7);
+    document.getElementById('tituloSemana').textContent =
+        `${semana.toLocaleDateString('es-CL', {day: 'numeric', month: 'short'})} – ${sumarDias(semana, 6).toLocaleDateString('es-CL', {day: 'numeric', month: 'short', year: 'numeric'})}`;
+    const cont = document.getElementById('grilla');
+    const r = await api(urlTurnos(semana, fin), 'GET');
+    if (!r.ok) { cont.innerHTML = '<p class="p-4 text-red-700">No se pudieron cargar los turnos.</p>'; return; }
+    const porEmpleado = {};
+    for (const ev of r.data) {
+        const ini = new Date(ev.start), dia = Math.floor((new Date(ini.getFullYear(), ini.getMonth(), ini.getDate()) - semana) / 864e5);
+        if (dia < 0 || dia > 6) continue;
+        (porEmpleado[ev.extendedProps.empleado] ||= []).push({...ev, ini, fin: new Date(ev.end), dia});
+    }
+    const hoy = fecha(new Date());
+    const filas = EMPLEADOS.filter(e => pasaFiltro(e.nombre, e.cargo));
+    if (esCelular()) return pintarDia(cont, filas, porEmpleado, hoy);
+    let html = `<table class="w-full text-sm border-collapse"><thead class="sticky top-0 z-10 bg-gray-50"><tr>
+        <th class="text-left p-2 border-b min-w-[12rem] sticky left-0 bg-gray-50">Colaborador</th>`;
+    for (let i = 0; i < 7; i++) {
+        const d = sumarDias(semana, i), esHoy = fecha(d) === hoy;
+        html += `<th class="p-2 border-b border-l text-center min-w-[6.5rem] ${i === 6 ? 'text-red-700' : ''} ${esHoy ? 'col-hoy' : ''}">${DIAS[i]} ${d.getDate()}/${d.getMonth() + 1}</th>`;
+    }
+    html += '<th class="p-2 border-b border-l text-center">Horas</th></tr></thead><tbody>';
+    for (const e of filas) {
+        const turnos = porEmpleado[e.id] || [];
+        const horas = turnos.reduce((s, t) => s + (t.fin - t.ini) / 36e5, 0);
+        html += `<tr class="border-b"><td class="p-2 sticky left-0 bg-white"><span class="font-medium">${esc(e.nombre)}</span>
+                 <span class="block text-xs text-gray-500">${esc(e.cargo)} · ${esc(e.jornada)}</span></td>`;
+        for (let i = 0; i < 7; i++) {
+            const delDia = turnos.filter(t => t.dia === i);
+            html += `<td class="celda p-1 border-l align-top ${fecha(sumarDias(semana, i)) === hoy ? 'col-hoy' : ''}">`;
+            for (const t of delDia) {
+                const cod = t.extendedProps.turno;
+                html += `<button type="button" data-id="${t.id}" data-texto="${esc(cod)} de ${esc(e.nombre)} el ${DIAS[i]} ${t.ini.getDate()}/${t.ini.getMonth() + 1}"
+                    class="chip ${t.extendedProps.publicado ? '' : 'chip-borrador'} w-full text-left text-white rounded px-2 py-1 mb-1 leading-tight"
+                    style="background-color:${colorTurno(cod)}" title="${t.extendedProps.publicado ? 'Publicado' : 'Borrador'} · clic para eliminar">
+                    <span class="block font-semibold text-xs">${esc(cod)}</span><span class="block text-xs">${hora(t.ini)}–${hora(t.fin)}</span></button>`;
+            }
+            html += `<button type="button" class="agregar opacity-0 focus:opacity-100 w-full text-gray-400 hover:text-blue-600 text-lg leading-none"
+                     data-emp="${e.id}" data-dia="${i}" aria-label="Asignar turno a ${esc(e.nombre)} el ${DIAS[i]}">+</button></td>`;
         }
+        const exceso = horas > e.tope + 1e-9, cerca = horas >= e.tope - 1e-9;
+        html += `<td class="p-2 border-l text-center whitespace-nowrap ${exceso ? 'text-red-700 font-bold' : cerca ? 'text-amber-700 font-semibold' : ''}">${+horas.toFixed(1)} / ${e.tope} h</td></tr>`;
     }
-    turnoGuardandose = guardar.disabled = true;
-    porId('btnCancelar').disabled = true;
-    errorAsignacion.classList.add('hidden');
-    const r = await api(RUTAS.turnos, 'POST', body);
-    turnoGuardandose = guardar.disabled = false;
-    porId('btnCancelar').disabled = false;
-    if (!r.ok) {
-        mostrarErrorAsignacion(mensajeError(r.data, 'No se pudo asignar el turno.'));
-        return;
+    if (!filas.length) html += '<tr><td colspan="9" class="p-6 text-center text-gray-500">No hay colaboradores con esos filtros.</td></tr>';
+    cont.innerHTML = html + '</tbody></table>';
+    cont.querySelectorAll('.chip').forEach(b => b.onclick = () => pedirEliminar(b.dataset.id, b.dataset.texto));
+    cont.querySelectorAll('.agregar').forEach(b => b.onclick = () => abrirAsignar({empleado: b.dataset.emp, dia: sumarDias(semana, +b.dataset.dia)}));
+}
+
+// Celular: la semana no cabe a lo ancho, así que se muestra un día a la vez con selector de días.
+function pintarDia(cont, filas, porEmpleado, hoy) {
+    let html = '<div class="grid grid-cols-7 gap-1 p-1 sticky top-0 bg-white z-10 border-b" role="tablist" aria-label="Día">';
+    for (let i = 0; i < 7; i++) {
+        const d = sumarDias(semana, i), sel = i === diaSel, esHoy = fecha(d) === hoy;
+        html += `<button type="button" role="tab" aria-selected="${sel}" data-dia="${i}" class="dia rounded-lg py-1.5 text-center leading-tight transition-colors
+                 ${sel ? 'bg-blue-600 text-white' : esHoy ? 'col-hoy' : 'hover:bg-gray-100'} ${i === 6 && !sel ? 'text-red-600' : ''}">
+                 <span class="block text-[11px]">${DIAS[i]}</span><span class="block font-semibold">${d.getDate()}</span></button>`;
     }
-    modal.close();
-    const dia = (body.fecha_ejecucion || body.inicio).slice(0, 10);
-    const {desde, hasta} = periodo();
-    if (dia < desde || dia > hasta) calendar.gotoDate(dia);
-    calendar.refetchEvents();
-    cargarCobertura();
+    html += '</div><ul class="divide-y">';
+    for (const e of filas) {
+        const turnos = porEmpleado[e.id] || [], delDia = turnos.filter(t => t.dia === diaSel);
+        const horas = turnos.reduce((s, t) => s + (t.fin - t.ini) / 36e5, 0);
+        html += `<li class="flex items-center gap-2 p-2"><div class="flex-1 min-w-0"><p class="font-medium truncate">${esc(e.nombre)}</p>
+                 <p class="text-xs text-gray-500 truncate">${esc(e.cargo)} · ${+horas.toFixed(1)} / ${e.tope} h esta semana</p></div>
+                 <div class="flex flex-col gap-1 w-28 flex-shrink-0">`;
+        for (const t of delDia) {
+            const cod = t.extendedProps.turno;
+            html += `<button type="button" data-id="${t.id}" data-texto="${esc(cod)} de ${esc(e.nombre)}" class="chip ${t.extendedProps.publicado ? '' : 'chip-borrador'} text-white rounded px-2 py-1 text-left leading-tight"
+                     style="background-color:${colorTurno(cod)}"><span class="block font-semibold text-xs">${esc(cod)}</span><span class="block text-xs">${hora(t.ini)}–${hora(t.fin)}</span></button>`;
+        }
+        html += delDia.length ? '' : `<button type="button" class="asignar-dia text-sm text-blue-600 border border-dashed rounded py-1.5 hover:bg-blue-50" data-emp="${e.id}">+ Asignar</button>`;
+        html += '</div></li>';
+    }
+    if (!filas.length) html += '<li class="p-6 text-center text-gray-500">No hay colaboradores con esos filtros.</li>';
+    cont.innerHTML = html + '</ul>';
+    cont.querySelectorAll('.dia').forEach(b => b.onclick = () => { diaSel = +b.dataset.dia; cargarGrilla(); });
+    cont.querySelectorAll('.chip').forEach(b => b.onclick = () => pedirEliminar(b.dataset.id, b.dataset.texto));
+    cont.querySelectorAll('.asignar-dia').forEach(b => b.onclick = () => abrirAsignar({empleado: b.dataset.emp, dia: sumarDias(semana, diaSel)}));
+}
+
+// ----------------------------------------------------------------- calendario
+function agrupar(eventos) {
+    // Un bloque por día, turno y horario: «CIERRE · 9 personas». Evita la grilla saturada de nombres.
+    const grupos = {};
+    for (const ev of eventos) {
+        const p = ev.extendedProps, clave = `${ev.start}|${ev.end}|${p.turno}`;
+        (grupos[clave] ||= {start: ev.start, end: ev.end, turno: p.turno, miembros: []}).miembros.push({id: ev.id, nombre: p.nombre, cargo: p.cargo, publicado: p.publicado});
+    }
+    return Object.values(grupos).map(g => ({
+        id: 'g|' + g.start + '|' + g.turno, start: g.start, end: g.end, editable: false,
+        title: `${g.turno} · ${g.miembros.length} ${g.miembros.length === 1 ? 'persona' : 'personas'}`,
+        backgroundColor: colorTurno(g.turno), borderColor: colorTurno(g.turno),
+        classNames: g.miembros.some(m => !m.publicado) ? ['chip-borrador'] : [],
+        extendedProps: {grupo: true, turno: g.turno, miembros: g.miembros.sort((a, b) => a.nombre.localeCompare(b.nombre))},
+    }));
+}
+function individual() { return document.getElementById('chkIndividual').checked || !!filtros().texto; }
+
+function crearCalendario() {
+    const horas = rangoHorario();
+    calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
+        initialView: esCelular() ? 'listWeek' : 'timeGridWeek', locale: 'es', firstDay: 1, height: 'auto', nowIndicator: true, initialDate: semana,
+        headerToolbar: barraCalendario(),
+        windowResize: () => {  // al girar la tableta o achicar la ventana, el calendario cambia a una vista que quepa
+            calendar.setOption('headerToolbar', barraCalendario());
+            const t = calendar.view.type;
+            if (esCelular() && (t === 'timeGridWeek' || t === 'dayGridMonth')) calendar.changeView('listWeek');
+            if (!esCelular() && t === 'timeGridDay') calendar.changeView('timeGridWeek');
+        },
+        buttonText: {today: 'Hoy', month: 'Mes', week: 'Semana', day: 'Día', list: 'Lista'}, allDayText: 'Todo el día', noEventsText: 'Sin turnos',
+        slotMinTime: horas[0], slotMaxTime: horas[1], slotDuration: '01:00:00', allDaySlot: false, expandRows: true,
+        eventMaxStack: 3, dayMaxEvents: 4, slotEventOverlap: false, moreLinkText: n => `+${n} más`,
+        editable: true, selectable: true, selectMirror: true,
+        events: async (info, ok, falla) => {
+            const r = await api(urlTurnos(info.start, info.end), 'GET');
+            if (!r.ok) { aviso('No se pudieron cargar los turnos.', 'error'); return falla(new Error('carga')); }
+            const lista = r.data.filter(ev => pasaFiltro(ev.extendedProps.nombre || ev.title, ev.extendedProps.cargo)).map(ev => ({
+                ...ev, title: `${ev.extendedProps.turno} · ${ev.extendedProps.nombre}`,
+                backgroundColor: colorTurno(ev.extendedProps.turno), borderColor: colorTurno(ev.extendedProps.turno),
+                classNames: ev.extendedProps.publicado ? [] : ['chip-borrador']}));
+            ajustarHoras(lista);
+            ok(individual() ? lista : agrupar(lista));
+        },
+        eventContent: arg => {
+            const p = arg.event.extendedProps;
+            if (!p.grupo) return true;  // turno individual: presentación estándar del calendario
+            const n = p.miembros.length;
+            if (arg.view.type.startsWith('list'))
+                return {html: `<span class="font-semibold">${esc(p.turno)}</span> · ${n} ${n === 1 ? 'persona' : 'personas'}`};
+            return {html: `<div class="px-1 py-0.5 leading-tight overflow-hidden" aria-label="${esc(p.turno)}: ${n} personas">
+                           <div class="text-base font-bold">${n}</div><div class="text-[10px] font-semibold truncate">${esc(p.turno)}</div>
+                           <div class="text-[10px] opacity-80">${n === 1 ? 'persona' : 'personas'}</div></div>`};
+        },
+        eventDidMount: info => {
+            const p = info.event.extendedProps;
+            info.el.title = p.grupo ? p.miembros.map(m => m.nombre).join('\n') : `${p.nombre} · ${p.cargo} · ${p.publicado ? 'Publicado' : 'Borrador'}`;
+        },
+        datesSet: () => { semana = lunesDe(calendar.getDate()); cargarCobertura(); },
+        select: info => abrirAsignar({rango: info}),
+        eventDrop: guardarCambio, eventResize: guardarCambio,
+        eventClick: info => info.event.extendedProps.grupo ? abrirGrupo(info.event) : pedirEliminar(info.event.id, info.event.title),
+    });
+    calendar.render();
+}
+function barraCalendario() {
+    return esCelular() ? {left: 'prev,next', center: 'title', right: 'timeGridDay,listWeek'}
+                       : {left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listWeek'};
+}
+function rangoHorario() {
+    // Muestra solo las horas que cubre el catálogo (por ejemplo 07:00–24:00) en vez de todo el día.
+    if (!HORARIOS.length || HORARIOS.some(h => h.fin <= h.inicio)) return ['00:00:00', '24:00:00'];
+    const ini = Math.max(0, Math.min(...HORARIOS.map(h => +h.inicio.slice(0, 2))) - 1);
+    const fin = Math.min(24, Math.max(...HORARIOS.map(h => Math.ceil(+h.fin.slice(0, 2) + (+h.fin.slice(3) ? 1 : 0)))) + 1);
+    const p = n => String(n).padStart(2, '0') + ':00:00';
+    return [p(ini), p(fin)];
+}
+function ajustarHoras(lista) {
+    // Si algún turno queda fuera del horario visible (por ejemplo uno creado a mano a las 05:00), se amplía.
+    let [ini, fin] = [+calendar.getOption('slotMinTime').slice(0, 2), +calendar.getOption('slotMaxTime').slice(0, 2)];
+    for (const ev of lista) {
+        const a = new Date(ev.start), b = new Date(ev.end);
+        ini = Math.min(ini, a.getHours());
+        fin = a.toDateString() !== b.toDateString() ? 24 : Math.max(fin, b.getHours() + (b.getMinutes() ? 1 : 0));
+    }
+    const p = n => String(n).padStart(2, '0') + ':00:00';
+    if (p(ini) !== calendar.getOption('slotMinTime')) calendar.setOption('slotMinTime', p(ini));
+    if (p(fin) !== calendar.getOption('slotMaxTime')) calendar.setOption('slotMaxTime', p(fin));
+}
+function abrirGrupo(ev) {
+    const p = ev.extendedProps;
+    document.getElementById('grupoTitulo').textContent = `${p.turno} · ${p.miembros.length} ${p.miembros.length === 1 ? 'persona' : 'personas'}`;
+    document.getElementById('grupoSub').textContent = `${ev.start.toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'})}, ${hora(ev.start)}–${hora(ev.end)}`;
+    const ul = document.getElementById('grupoLista');
+    ul.innerHTML = p.miembros.map(m => `<li class="flex items-center justify-between gap-2 py-2">
+        <span><span class="font-medium">${esc(m.nombre)}</span><span class="block text-xs text-gray-500">${esc(m.cargo)} · ${m.publicado ? 'Publicado' : 'Borrador'}</span></span>
+        <button type="button" data-id="${m.id}" data-texto="${esc(p.turno)} de ${esc(m.nombre)}" class="text-red-600 hover:underline text-xs">Eliminar</button></li>`).join('');
+    ul.querySelectorAll('button').forEach(b => b.onclick = () => { cerrarGrupo(); pedirEliminar(b.dataset.id, b.dataset.texto); });
+    const m = document.getElementById('modalGrupo'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function cerrarGrupo() { const m = document.getElementById('modalGrupo'); m.classList.add('hidden'); m.classList.remove('flex'); }
+
+function cambiarVista(v) {
+    vista = v;
+    try { localStorage.setItem('amaus-vista-sup', v); } catch (e) {}
+    const grilla = v === 'grilla';
+    ['grilla', 'leyenda', 'navSemana'].forEach(id => document.getElementById(id).classList.toggle('hidden', !grilla));
+    const opc = document.getElementById('opcIndividual'); opc.classList.toggle('hidden', grilla); opc.classList.toggle('flex', !grilla);
+    document.getElementById('calendar').classList.toggle('hidden', grilla);
+    document.getElementById('vistaGrilla').className = 'px-3 py-1.5 ' + (grilla ? 'bg-blue-600 text-white' : '');
+    document.getElementById('vistaCalendario').className = 'px-3 py-1.5 border-l ' + (grilla ? '' : 'bg-blue-600 text-white');
+    if (grilla) { cargarGrilla(); cargarCobertura(); }
+    else { if (!calendar) crearCalendario(); else { calendar.gotoDate(semana); calendar.updateSize(); calendar.refetchEvents(); } }
+}
+function moverSemana(n) { semana = n === 0 ? lunesDe(new Date()) : sumarDias(semana, 7 * n); recargar(); }
+function recargar() { if (vista === 'grilla') { cargarGrilla(); cargarCobertura(); } else calendar.refetchEvents(); }
+function rangoVisible() {
+    if (vista === 'grilla' || !calendar) return [semana, sumarDias(semana, 6)];
+    return [calendar.view.activeStart, new Date(calendar.view.activeEnd.getTime() - 1)];
+}
+
+// ----------------------------------------------------------------- asignar / eliminar / mover
+function mostrarCampos() {
+    const personalizado = !document.getElementById('selTurno').value;
+    const cat = document.getElementById('camposCatalogo'), hor = document.getElementById('camposPersonalizados');
+    cat.hidden = cat.disabled = personalizado;
+    hor.hidden = hor.disabled = !personalizado;
+}
+function abrirAsignar(o = {}) {
+    // o.rango: selección en el calendario · o.dia + o.empleado: «+» de la grilla · sin datos: botón «Asignar turno»
+    seleccion = o;
+    const dia = o.dia || (o.rango ? o.rango.start : (new Date() >= semana && new Date() < sumarDias(semana, 7) ? new Date() : semana));
+    const conHoras = o.rango && !o.rango.allDay;
+    document.getElementById('fechaTurno').value = fecha(dia);
+    document.getElementById('inicioTurno').value = conHoras ? local(o.rango.start).slice(0, 16) : fecha(dia) + 'T08:00';
+    document.getElementById('finTurno').value = conHoras ? local(o.rango.end).slice(0, 16) : fecha(dia) + 'T16:00';
+    document.getElementById('selTurno').value = conHoras ? '' : CATALOGO_DEFECTO;
+    if (o.empleado) document.getElementById('selEmpleado').value = o.empleado;
+    document.getElementById('errorAsignacion').classList.add('hidden');
+    mostrarCampos();
+    const m = document.getElementById('modal'); m.classList.remove('hidden'); m.classList.add('flex');
+    document.getElementById('selEmpleado').focus();
+}
+let guardando = false;
+async function guardarAsignacion(e) {
+    e.preventDefault();
+    if (guardando) return;                       // evita doble envío al presionar dos veces
+    const err = document.getElementById('errorAsignacion');
+    const turno = document.getElementById('selTurno').value;
+    const body = {empleado_id: document.getElementById('selEmpleado').value, turno_id: turno || CATALOGO_DEFECTO};
+    if (turno) body.fecha_ejecucion = document.getElementById('fechaTurno').value;
+    else {
+        body.inicio = document.getElementById('inicioTurno').value + ':00';
+        body.fin = document.getElementById('finTurno').value + ':00';
+        if (body.fin <= body.inicio) { err.textContent = 'El término debe ser posterior al inicio.'; err.classList.remove('hidden'); return; }
+    }
+    guardando = document.getElementById('btnGuardar').disabled = true;
+    const r = await api('/api/turnos/', 'POST', body);
+    guardando = document.getElementById('btnGuardar').disabled = false;
+    if (!r.ok) { err.textContent = mensajeError(r.data, 'No se pudo asignar el turno.'); err.classList.remove('hidden'); return; }
+    cerrarModal();
+    const dia = new Date((body.fecha_ejecucion || body.inicio.slice(0, 10)) + 'T12:00:00');
+    if (dia < semana || dia >= sumarDias(semana, 7)) { semana = lunesDe(dia); if (calendar) calendar.gotoDate(semana); }
+    recargar(); cargarCobertura();
     aviso('Turno asignado. Publícalo para que aparezca en el portal del colaborador.', 'ok');
 }
-
-async function publicarPeriodo() {
-    if (!confirm('¿Publicar los turnos del período visible para esta sucursal?')) return;
-    publicar.disabled = true;
-    const r = await api(RUTAS.publicar, 'POST', periodo());
-    publicar.disabled = false;
-    if (r.ok) {
-        aviso(r.data.mensaje, 'ok');
-        calendar.refetchEvents();
-    } else aviso(mensajeError(r.data, 'No se pudieron publicar los turnos.'), 'error');
+function confirmar(texto, accion) {
+    document.getElementById('textoConfirmar').textContent = texto;
+    document.getElementById('btnConfirmar').onclick = async () => { cerrarConfirmar(); await accion(); };
+    const m = document.getElementById('modalConfirmar'); m.classList.remove('hidden'); m.classList.add('flex');
 }
+function cerrarConfirmar() { const m = document.getElementById('modalConfirmar'); m.classList.add('hidden'); m.classList.remove('flex'); }
+function cerrarModal() { const m = document.getElementById('modal'); m.classList.add('hidden'); m.classList.remove('flex'); if (calendar) calendar.unselect(); }
+function pedirEliminar(id, texto) {
+    porEliminar = id;
+    document.getElementById('textoEliminar').textContent = `¿Eliminar el turno ${texto}? Si estaba publicado, el colaborador recibirá un aviso.`;
+    const m = document.getElementById('modalEliminar'); m.classList.remove('hidden'); m.classList.add('flex');
+}
+function cerrarEliminar() { const m = document.getElementById('modalEliminar'); m.classList.add('hidden'); m.classList.remove('flex'); porEliminar = null; }
 
 async function guardarCambio(info) {
-    const {id, startStr, endStr} = info.event;
-    const r = await api(`${RUTAS.turnos}${id}/`, 'PATCH', {inicio: startStr, fin: endStr});
+    const r = await api(`/api/turnos/${info.event.id}/`, 'PATCH', {inicio: local(info.event.start), fin: local(info.event.end)});
     if (r.ok) { aviso('Turno actualizado.', 'ok'); cargarCobertura(); }
     else { info.revert(); aviso(mensajeError(r.data, 'No se pudo actualizar el turno.'), 'error'); }
 }
 
-async function eliminarTurno(info) {
-    if (!confirm('¿Eliminar el turno de ' + info.event.title + '?')) return;
-    const r = await api(`${RUTAS.turnos}${info.event.id}/`, 'DELETE');
-    if (r.ok) { info.event.remove(); aviso('Turno eliminado.', 'ok'); cargarCobertura(); }
-    else aviso(mensajeError(r.data, 'No se pudo eliminar el turno.'), 'error');
-}
-
-let consultaCobertura = 0;
 async function cargarCobertura() {
-    const consulta = ++consultaCobertura;
-    const params = new URLSearchParams(periodo());
-    porId('btnCsv').href = `${RUTAS.csv}?${params}`;
-    const el = porId('cobertura');
-    el.textContent = 'Cargando…';
-    const r = await api(`${RUTAS.cobertura}?${params}`, 'GET');
-    if (consulta !== consultaCobertura) return;
+    const [ini, fin] = rangoVisible(), desde = fecha(ini), hasta = fecha(fin);
+    document.getElementById('btnCsv').href = `/reportes/turnos.csv?desde=${desde}&hasta=${hasta}&sucursal=${encodeURIComponent(SUCURSAL)}`;
+    const r = await api(`/api/cobertura/?desde=${desde}&hasta=${hasta}&sucursal=${encodeURIComponent(SUCURSAL)}`, 'GET');
+    const el = document.getElementById('cobertura');
     if (!r.ok) { el.textContent = 'No disponible.'; return; }
-    el.innerHTML = r.data.map(d => {
+    document.getElementById('puntoCobertura').classList.toggle('hidden', !r.data.slice(0, 7).some(d => d.estado !== 'Completo'));
+    el.innerHTML = r.data.slice(0, 7).map(d => {
         const ok = d.estado === 'Completo';
         const dia = new Date(d.fecha + 'T12:00:00').toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit'});
         return `<div class="flex justify-between ${ok ? 'text-green-700' : 'text-red-700 font-semibold'}"><span>${dia}</span><span>${d.asignados}/${d.minimo} · ${d.estado}</span></div>`;
     }).join('');
 }
 
+// ----------------------------------------------------------------- cajón derecho con pestañas
+function abrirPanel(id) {
+    const cajon = document.getElementById('cajon');
+    const yaAbierto = cajon.classList.contains('abierto') && !document.getElementById(id).classList.contains('hidden');
+    if (yaAbierto) return cerrarCajon();
+    document.querySelectorAll('.panel-cajon').forEach(p => p.classList.toggle('hidden', p.id !== id));
+    document.querySelectorAll('.pestana').forEach(t => t.setAttribute('aria-selected', String(t.dataset.panel === id)));
+    cajon.classList.add('abierto');
+}
+function cerrarCajon() {
+    document.getElementById('cajon').classList.remove('abierto');
+    document.querySelectorAll('.pestana').forEach(t => t.setAttribute('aria-selected', 'false'));
+}
+
 document.addEventListener('DOMContentLoaded', () => {
-    if (!window.FullCalendar?.Luxon3 || !window.luxon) {
-        nuevo.disabled = true;
-        porId('cobertura').textContent = 'No disponible.';
-        aviso('No se pudo iniciar el calendario. Recarga la página para volver a intentarlo.', 'error');
-        return;
-    }
-    calendar = new FullCalendar.Calendar(porId('calendar'), {
-        initialView: 'timeGridWeek', locale: 'es', timeZone: ZONA, firstDay: 1, height: 660, nowIndicator: true,
-        headerToolbar: {left: 'prev,next today', center: 'title', right: 'dayGridMonth,timeGridWeek,listWeek'},
-        scrollTime: '07:00:00', editable: true, selectable: !nuevo.disabled, selectMirror: true,
-        eventAllow: (destino, evento) => calendar.view.type !== 'timeGridWeek' || !destino.allDay || evento.allDay,
-        events: {
-            url: RUTAS.turnos, extraParams: {sucursal: SUCURSAL},
-            success: () => { cargaFallida = false; },
-            failure: () => {
-                cargaFallida = true;
-                porId('sinTurnos').classList.add('hidden');
-                aviso('No se pudieron cargar los turnos.', 'error');
-            }
-        },
-        loading: cargando => {
-            cargandoTurnos = cargando;
-            porId('sinTurnos').classList.toggle('hidden', cargando || cargaFallida || calendar.getEvents().length > 0);
-        },
-        eventsSet: eventos => {
-            porId('sinTurnos').classList.toggle('hidden', cargandoTurnos || cargaFallida || eventos.length > 0);
-        },
-        eventDidMount: info => { info.el.title = info.event.extendedProps.publicado ? 'Publicado' : 'Por publicar'; },
-        datesSet: cargarCobertura,
-        select: abrirModal,
-        eventDrop: guardarCambio, eventResize: guardarCambio, eventClick: eliminarTurno,
+    document.querySelectorAll('.pestana').forEach(t => t.onclick = () => abrirPanel(t.dataset.panel));
+    {% if messages %}abrirPanel('pPermutas');{% endif %}
+
+    document.getElementById('btnCancelar').onclick = cerrarModal;
+    document.getElementById('formTurno').onsubmit = guardarAsignacion;
+    document.getElementById('selTurno').onchange = mostrarCampos;
+    document.getElementById('btnNuevo').onclick = () => abrirAsignar();
+    document.getElementById('btnConfirmarEliminar').onclick = async () => {
+        const id = porEliminar; cerrarEliminar();
+        const r = await api(`/api/turnos/${id}/`, 'DELETE');
+        if (r.ok) { aviso('Turno eliminado.', 'ok'); recargar(); cargarCobertura(); }
+        else aviso(mensajeError(r.data, 'No se pudo eliminar el turno.'), 'error');
+    };
+    document.getElementById('btnPublicar').onclick = () => {
+        const [ini, fin] = rangoVisible();
+        confirmar(`Se publicarán los turnos del ${ini.toLocaleDateString('es-CL')} al ${fin.toLocaleDateString('es-CL')} de ${SUCURSAL}. Los colaboradores recibirán un aviso.`, async () => {
+            const r = await api('/api/publicar/', 'POST', {desde: fecha(ini), hasta: fecha(fin), sucursal: SUCURSAL});
+            if (r.ok) { aviso(r.data.mensaje, 'ok'); recargar(); } else aviso(mensajeError(r.data, 'No se pudieron publicar los turnos.'), 'error');
+        });
+    };
+    let espera;
+    document.getElementById('filtroCargo').onchange = recargar;
+    document.getElementById('chkIndividual').onchange = recargar;
+    document.getElementById('filtroTexto').oninput = () => { clearTimeout(espera); espera = setTimeout(recargar, 250); };
+    document.addEventListener('keydown', e => { if (e.key === 'Escape') { cerrarModal(); cerrarEliminar(); cerrarGrupo(); cerrarConfirmar(); cerrarCajon(); } });
+    let eraCelular = esCelular(), esperaAncho;
+    window.addEventListener('resize', () => {
+        clearTimeout(esperaAncho);
+        esperaAncho = setTimeout(() => { if (esCelular() !== eraCelular) { eraCelular = esCelular(); if (vista === 'grilla') cargarGrilla(); } }, 150);
     });
-    calendar.render();
-    nuevo.onclick = () => abrirModal();
-    selectorTurno.onchange = mostrarCampos;
-    porId('formTurno').onsubmit = asignar;
-    porId('btnCancelar').onclick = () => modal.close();
-    modal.oncancel = event => { if (turnoGuardandose) event.preventDefault(); };
-    modal.onclose = () => calendar.unselect();
-    publicar.disabled = !SUCURSAL;
-    publicar.onclick = publicarPeriodo;
-    porId('btnCsv').classList.replace('hidden', 'block');
+    cambiarVista(vista);
 });
 </script>
 </body>

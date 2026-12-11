@@ -1,0 +1,48 @@
+{% load static %}<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <title>Amaus - {% block titulo %}Portal{% endblock %}</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    {% include 'turno/_tema_head.html' %}
+    <meta name="theme-color" content="#1e40af">
+    <link rel="manifest" href="{% static 'turno/manifest.json' %}">
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans antialiased">
+{# Marco de la app del colaborador: ancho completo en el celular y una columna más amplia en tableta #}
+<div class="mx-auto w-full max-w-md md:max-w-3xl bg-white min-h-screen md:shadow-lg flex flex-col">
+    <header class="bg-blue-800 text-white px-4 py-3 shadow-md flex justify-between items-center sticky top-0 z-20">
+        <a href="{% url 'portal-movil' %}" class="text-xl font-bold">Amaus Turnos</a>
+        <div class="flex items-center gap-1">{% include 'turno/_menu_usuario.html' %}</div>
+    </header>
+
+    <main class="flex-1 p-4 md:p-6">
+        {% block mensajes %}
+        {% for m in messages %}
+        <div class="mb-3 p-3 rounded-lg text-sm {% if m.tags == 'error' %}bg-red-100 text-red-800{% elif m.tags == 'success' %}bg-green-100 text-green-800{% else %}bg-blue-50 text-blue-800{% endif %}">{{ m }}</div>
+        {% endfor %}
+        {% endblock %}
+        {% block contenido %}{% endblock %}
+    </main>
+
+    <nav class="bg-white border-t grid grid-cols-2 text-sm text-gray-500 sticky bottom-0 z-20" aria-label="Secciones del portal">
+        {% with pestana=request.GET.tab|default:'turnos' %}
+        <a href="{% url 'portal-movil' %}?tab=turnos" class="flex flex-col items-center py-2.5 transition-colors hover:text-blue-600 {% if request.path == '/portal/' and pestana != 'solicitudes' %}text-blue-600 font-bold{% endif %}"
+           {% if request.path == '/portal/' and pestana != 'solicitudes' %}aria-current="page"{% endif %}>
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M8 7V3m8 4V3m-9 8h10M5 21h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v12a2 2 0 002 2z"/></svg>
+            <span>Turnos</span></a>
+        <a href="{% url 'portal-movil' %}?tab=solicitudes" class="relative flex flex-col items-center py-2.5 transition-colors hover:text-blue-600 {% if request.path == '/portal/' and pestana == 'solicitudes' %}text-blue-600 font-bold{% endif %}"
+           {% if request.path == '/portal/' and pestana == 'solicitudes' %}aria-current="page"{% endif %}>
+            <svg xmlns="http://www.w3.org/2000/svg" class="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.6m14.8 2A8 8 0 004.6 9m0 0H9m11 11v-5h-.6m0 0a8 8 0 01-14.8-2m14.8 2H15"/></svg>
+            <span>Solicitudes{% if permutas_por_responder %} <span class="inline-block bg-red-500 text-white text-[10px] font-bold rounded-full px-1.5">{{ permutas_por_responder }}</span>{% endif %}</span></a>
+        {% endwith %}
+    </nav>
+</div>
+<script>
+  if ('serviceWorker' in navigator) {
+    window.addEventListener('load', () => navigator.serviceWorker.register("{% url 'service-worker' %}").catch(() => {}));
+  }
+</script>
+</body>
+</html>

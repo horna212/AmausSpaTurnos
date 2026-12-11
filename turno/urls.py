@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import api, views
+from . import api, views, views_cuenta
 
 urlpatterns = [
     path('login/', views.LoginConBloqueo.as_view(), name='login'),
@@ -16,6 +16,15 @@ urlpatterns = [
     path('supervisor/inicio/', views.inicio_supervisor, name='inicio-supervisor'),
     path('reportes/turnos.csv', views.exportar_csv, name='exportar-csv'),
     path('administrador/', views.panel_administrador, name='panel-administrador'),
+    path('administrador/turnos/', views.catalogo_turnos, name='catalogo-turnos'),
+    path('administrador/reglas/<int:pk>/', views.editar_regla, name='editar-regla'),
+    # cuenta del usuario
+    path('perfil/', views_cuenta.perfil, name='perfil'),
+    path('perfil/clave/', views_cuenta.cambiar_clave, name='cambiar-clave'),
+    path('activar/<uidb64>/<token>/', views_cuenta.activar_cuenta, name='activar-cuenta'),
+    path('notificaciones/', views_cuenta.notificaciones, name='notificaciones'),
+    path('notificaciones/<int:pk>/', views_cuenta.abrir_notificacion, name='abrir-notificacion'),
+    path('notificaciones/leer-todas/', views_cuenta.leer_todas, name='leer-notificaciones'),
     # API REST
     path('api/turnos/', api.TurnosAPIView.as_view(), name='api-turnos'),
     path('api/turnos/<uuid:pk>/', api.TurnoDetalleAPIView.as_view(), name='api-turno-detalle'),

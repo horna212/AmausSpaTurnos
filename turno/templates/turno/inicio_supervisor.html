@@ -5,28 +5,35 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Amaus Turnos | Inicio</title>
     <script src="https://cdn.tailwindcss.com"></script>
+    {% include 'turno/_tema_head.html' %}
 </head>
-<body class="flex min-h-screen flex-col bg-slate-50 text-slate-900 lg:flex-row">
-    {% include 'turno/menu_gestion.html' with menu_administrador=menu_administrador seccion='inicio' %}
-    <main class="mx-auto w-full min-w-0 max-w-5xl flex-1 px-5 py-8">
-        <h1 class="text-3xl font-bold">Hola, {{ request.user.get_short_name|default:request.user.username }}</h1>
-        <p class="mt-2 text-slate-600">Semana del {{ lunes|date:"d/m" }} al {{ domingo|date:"d/m" }} · Todas las sucursales</p>
+<body class="bg-gray-100 text-gray-800 font-sans antialiased flex h-screen overflow-hidden">
+{% include 'turno/_barra.html' with activo='inicio' %}
+<div class="flex-1 min-w-0 h-screen overflow-y-auto">
+    <header class="bg-blue-900 text-white px-3 md:px-6 py-3 shadow-md flex items-center justify-between gap-2 sticky top-0 z-20">
+        <div class="flex items-center gap-1">{% include 'turno/_boton_menu.html' %}<h1 class="text-xl md:text-2xl font-bold">Inicio</h1></div>
+        <div class="flex md:hidden">{% include 'turno/_menu_usuario.html' %}</div>
+    </header>
+    <main class="mx-auto w-full max-w-5xl p-4 md:p-8">
+        <h2 class="text-2xl md:text-3xl font-bold">Hola, {{ request.user.get_short_name|default:request.user.username }}</h2>
+        <p class="mt-1 text-gray-600">Semana del {{ lunes|date:"d/m" }} al {{ domingo|date:"d/m" }} · Todas las sucursales</p>
 
         <dl class="mt-6 grid gap-3 sm:grid-cols-3">
-            <div class="rounded-xl border bg-white p-5">
-                <dt class="text-sm text-slate-600">Turnos publicados</dt>
-                <dd class="mt-2 text-2xl font-semibold">{{ publicados }}</dd>
+            <div class="rounded-xl border bg-white p-5 shadow-sm">
+                <dt class="text-sm text-gray-600">Turnos publicados</dt>
+                <dd class="mt-2 text-3xl font-semibold text-green-700">{{ publicados }}</dd>
             </div>
-            <div class="rounded-xl border bg-white p-5">
-                <dt class="text-sm text-slate-600">Turnos por publicar</dt>
-                <dd class="mt-2 text-2xl font-semibold">{{ borradores }}</dd>
+            <div class="rounded-xl border bg-white p-5 shadow-sm">
+                <dt class="text-sm text-gray-600">Turnos por publicar</dt>
+                <dd class="mt-2 text-3xl font-semibold {% if borradores %}text-amber-600{% endif %}">{{ borradores }}</dd>
             </div>
-            <div class="rounded-xl border bg-white p-5">
-                <dt class="text-sm text-slate-600">Permutas pendientes de aprobación</dt>
-                <dd class="mt-2 text-2xl font-semibold">{{ permutas }}</dd>
+            <div class="rounded-xl border bg-white p-5 shadow-sm">
+                <dt class="text-sm text-gray-600">Permutas pendientes de aprobación</dt>
+                <dd class="mt-2 text-3xl font-semibold {% if permutas %}text-red-600{% endif %}">{{ permutas }}</dd>
             </div>
         </dl>
-        <a href="{% url 'panel-supervisor' %}" class="mt-6 inline-block rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white hover:bg-blue-800">Ir a Planificación</a>
+        <a href="{% url 'panel-supervisor' %}" class="mt-6 inline-block rounded-lg bg-blue-700 px-5 py-3 font-semibold text-white transition-colors hover:bg-blue-800">Ir a Planificación</a>
     </main>
+</div>
 </body>
 </html>
