@@ -61,6 +61,13 @@ def activar_cuenta(request, uidb64, token):
         user = None
     if user is None or not user.is_active or not default_token_generator.check_token(user, token):
         return render(request, 'turno/activar.html', {'invalido': True}, status=400)
+    if request.user.is_authenticated:
+        # El enlace de invitación se abre fuera de cualquier sesión: si había otra cuenta abierta en este navegador
+        # (por ejemplo, la del administrador que envió la invitación), se cierra para no mostrar su menú ni sus vistas.
+        from django.contrib.auth import logout
+        nombre = request.user.get_full_name() or request.user.username
+        logout(request)
+        messages.info(request, f'Se cerró la sesión de {nombre} en este navegador para activar la nueva cuenta.')
     form = _estilo_formulario(SetPasswordForm(user, request.POST or None))
     if request.method == 'POST' and form.is_valid():
         form.save()

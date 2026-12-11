@@ -88,3 +88,10 @@ html[data-marca] .fc { --fc-button-bg-color: var(--m-primario); --fc-button-bord
 /* Fondo de la página con el tinte del diseño (las tarjetas y paneles mantienen su color) */
 html[data-marca] body { background-color: var(--m-fondo) !important; }
 html.dark[data-marca] body { background-color: var(--m-fondo-oscuro) !important; }
+
+/* En tableta y teléfono, 100vh incluye la barra del navegador y deja fuera la parte baja del menú
+   (Avisos, Mi perfil, Cerrar sesión). 100dvh usa el alto realmente visible. */
+@supports (height: 100dvh) {
+    .h-screen { height: 100dvh !important; }
+    .min-h-screen { min-height: 100dvh !important; }
+}

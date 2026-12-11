@@ -13,7 +13,7 @@
             <svg xmlns="http://www.w3.org/2000/svg" class="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2"><path stroke-linecap="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
         </button>
     </div>
-    <nav class="flex-1 p-3 space-y-1">
+    <nav class="flex-1 min-h-0 overflow-y-auto p-3 space-y-1">
         <a href="{% url 'inicio-supervisor' %}" title="Inicio" {% if activo == 'inicio' %}aria-current="page"{% endif %} class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'inicio' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='inicio' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Inicio</span></a>
         {% if 'Administrador' in roles_usuario %}
         <a href="{% url 'panel-administrador' %}?vista=colaboradores" {% if activo == 'colaboradores' %}aria-current="page"{% endif %} title="Colaboradores" class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'colaboradores' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='colaboradores' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Colaboradores</span></a>
@@ -23,7 +23,7 @@
         {% endif %}
         <a href="{% url 'panel-supervisor' %}" {% if activo == 'planificacion' %}aria-current="page"{% endif %} title="Planificación" class="flex items-center gap-3 px-3 py-2 rounded-lg {% if activo == 'planificacion' %}bg-gray-800 font-medium{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='calendario' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Planificación</span></a>
     </nav>
-    <div class="p-3 border-t border-gray-800 space-y-1 text-sm">
+    <div class="flex-shrink-0 p-3 border-t border-gray-800 space-y-1 text-sm">
         <a href="{% url 'notificaciones' %}" title="Avisos" class="relative flex items-center gap-3 px-3 py-2 rounded-lg transition-colors {% if request.path == '/notificaciones/' %}bg-gray-800 text-white{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6 relative">{% include 'turno/_icono.html' with nombre='campana' clase='w-5 h-5 mx-auto' %}{% if avisos_sin_leer %}<span class="absolute -top-1 -right-0.5 min-w-[1rem] h-4 px-1 rounded-full bg-red-500 text-white text-[10px] font-bold flex items-center justify-center">{{ avisos_sin_leer }}</span>{% endif %}</span><span class="etiqueta flex-1">Avisos</span></a>
         <a href="{% url 'perfil' %}" title="Mi perfil" class="flex items-center gap-3 px-3 py-2 rounded-lg transition-colors {% if request.path|slice:':7' == '/perfil' %}bg-gray-800 text-white{% else %}text-gray-300 hover:bg-gray-800{% endif %}"><span class="w-6">{% include 'turno/_icono.html' with nombre='persona' clase='w-5 h-5 mx-auto' %}</span><span class="etiqueta">Mi perfil</span></a>
         <form method="post" action="{% url 'logout' %}">{% csrf_token %}

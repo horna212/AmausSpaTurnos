@@ -125,3 +125,17 @@ def test_revisar_prueba_detecta_cuentas_demo(administrador):
     call_command('revisar_prueba', '--desactivar-demo', stdout=io.StringIO())
     administrador.refresh_from_db()
     assert not administrador.has_usable_password()
+
+
+def test_enlace_de_invitacion_se_abre_fuera_de_la_sesion_del_administrador(client, administrador, empleado):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+    usuario = empleado.usuario
+    usuario.set_unusable_password(); usuario.save()
+    url = f'/activar/{urlsafe_base64_encode(force_bytes(usuario.pk))}/{default_token_generator.make_token(usuario)}/'
+    client.force_login(administrador)
+    html = client.get(url).content.decode()
+    assert 'Activa tu cuenta' in html and 'Se cerró la sesión' in html
+    assert 'Historial de auditoría' not in html  # sin el menú del administrador
+    assert '_auth_user_id' not in client.session

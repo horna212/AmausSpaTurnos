@@ -236,6 +236,12 @@ def _enviar_invitacion(request, user, conexion=None):
     return enlace, True
 
 
+def _correo_local():
+    """True si los correos no salen del servidor (se escriben en el registro), como en desarrollo sin SMTP."""
+    from django.conf import settings
+    return not settings.EMAIL_BACKEND.endswith('smtp.EmailBackend')
+
+
 def _informar_acceso(request, empleado, user, clave, metodo):
     """Guarda en la sesión (en el servidor, no en una cookie) el dato que el administrador debe ver una sola vez."""
     from django.conf import settings
@@ -246,7 +252,7 @@ def _informar_acceso(request, empleado, user, clave, metodo):
         enlace, enviado = _enviar_invitacion(request, user)
         dato['email'] = user.email
         dato['enviado'] = enviado
-        if settings.DEBUG or not enviado:
+        if not enviado or _correo_local():
             dato['enlace'] = enlace  # en desarrollo o si el correo falló, para entregarlo de otra forma
     request.session['acceso_generado'] = dato
 
@@ -462,7 +468,7 @@ def importar_colaboradores(request):
             from django.conf import settings
             enlace, enviado = _enviar_invitacion(request, user, conexion)
             dato.update(email=user.email, enviado=enviado)
-            if settings.DEBUG or not enviado:
+            if not enviado or _correo_local():
                 dato['enlace'] = enlace
         creados.append(dato)
     S.registrar(request.user, 'IMPORTAR_COLABORADORES', None,
