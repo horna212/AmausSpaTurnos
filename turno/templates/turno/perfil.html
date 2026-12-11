@@ -27,7 +27,7 @@
         {% for valor, nombre in perfil.TEMAS %}
         <label class="flex items-center gap-3 p-2 rounded-lg border cursor-pointer {% if perfil.tema == valor %}border-blue-500 bg-blue-50{% endif %}">
             <input type="radio" name="tema" value="{{ valor }}" {% if perfil.tema == valor %}checked{% endif %} onchange="this.form.submit()">
-            <span>{% if valor == 'claro' %}☀️{% elif valor == 'oscuro' %}🌙{% else %}🖥️{% endif %} Modo {{ nombre|lower }}</span>
+            <span class="inline-flex items-center gap-2">{% if valor == 'claro' %}{% include 'turno/_icono.html' with nombre='sol' clase='w-5 h-5 text-amber-500' %}{% elif valor == 'oscuro' %}{% include 'turno/_icono.html' with nombre='luna' clase='w-5 h-5 text-indigo-400' %}{% else %}{% include 'turno/_icono.html' with nombre='pantalla' clase='w-5 h-5 text-gray-500' %}{% endif %} Modo {{ nombre|lower }}</span>
         </label>
         {% endfor %}
         <noscript><button class="mt-2 px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar</button></noscript>
@@ -35,7 +35,7 @@
 </section>
 
 <section class="bg-white rounded-xl shadow-sm border text-sm mb-4">
-    <a href="{% url 'cambiar-clave' %}" class="flex justify-between items-center p-4 rounded-xl transition-colors hover:bg-gray-50"><span>🔑 Cambiar contraseña</span><span class="text-gray-500">›</span></a>
+    <a href="{% url 'cambiar-clave' %}" class="flex justify-between items-center p-4 rounded-xl transition-colors hover:bg-gray-50"><span class="inline-flex items-center gap-2">{% include 'turno/_icono.html' with nombre='llave' clase='w-5 h-5 text-gray-500' %} Cambiar contraseña</span><span class="text-gray-500">›</span></a>
 </section>
 
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}

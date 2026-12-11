@@ -8,6 +8,9 @@
     {% include 'turno/_tema_head.html' %}
     <!-- FullCalendar, edición estándar (licencia MIT) -->
     <script src="https://cdn.jsdelivr.net/npm/fullcalendar@6.1.10/index.global.min.js"></script>
+    <!-- Zona horaria fija (America/Santiago) aunque el equipo esté configurado en otra -->
+    <script src="https://cdn.jsdelivr.net/npm/luxon@3.5.0/build/global/luxon.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/@fullcalendar/luxon3@6.1.10/index.global.min.js"></script>
     <style>
         .celda:hover .agregar { opacity: 1; }
         .pestana { writing-mode: vertical-rl; transform: rotate(180deg); display: flex; align-items: center; gap: .4rem;
@@ -64,8 +67,8 @@
             <button id="btnNuevo" type="button" {% if not empleados or not catalogo %}disabled{% endif %}
                     class="order-first sm:order-none px-3 py-1.5 rounded-lg bg-blue-600 text-white font-semibold hover:bg-blue-700 disabled:opacity-50">+ Asignar turno</button>
             <div class="inline-flex rounded-lg border overflow-hidden" role="group" aria-label="Tipo de vista">
-                <button id="vistaGrilla" type="button" onclick="cambiarVista('grilla')" class="px-3 py-1.5">👥 <span class="hidden sm:inline">Por colaborador</span><span class="sm:hidden">Personas</span></button>
-                <button id="vistaCalendario" type="button" onclick="cambiarVista('calendario')" class="px-3 py-1.5 border-l">📅 Calendario</button>
+                <button id="vistaGrilla" type="button" onclick="cambiarVista('grilla')" class="px-3 py-1.5 inline-flex items-center gap-1.5">{% include 'turno/_icono.html' with nombre='colaboradores' clase='w-4 h-4' %}<span class="hidden sm:inline">Por colaborador</span><span class="sm:hidden">Personas</span></button>
+                <button id="vistaCalendario" type="button" onclick="cambiarVista('calendario')" class="px-3 py-1.5 border-l inline-flex items-center gap-1.5">{% include 'turno/_icono.html' with nombre='calendario' clase='w-4 h-4' %}Calendario</button>
             </div>
             <label class="sr-only" for="filtroCargo">Cargo</label>
             <select id="filtroCargo" class="border rounded-lg px-2 py-1.5">
@@ -240,14 +243,21 @@ function aviso(texto, tipo) {
     clearTimeout(el._t); el._t = setTimeout(() => el.classList.add('hidden'), 7000);
 }
 function esc(t) { const d = document.createElement('div'); d.textContent = t; return d.innerHTML; }
-function local(d) { // fecha local sin zona -> "YYYY-MM-DDTHH:MM:SS"
-    const p = n => String(n).padStart(2, '0');
-    return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}:00`;
+// Todas las fechas se calculan en hora de Santiago (Luxon), sin depender de la zona horaria del equipo.
+const ZONA = 'America/Santiago';
+const DT = luxon.DateTime;
+const ahora = () => DT.now().setZone(ZONA);
+function dt(v) {   // texto ISO, Date o DateTime -> DateTime en hora de Santiago
+    if (typeof v === 'string') return DT.fromISO(v, {zone: ZONA});
+    if (v instanceof Date) return DT.fromJSDate(v, {zone: ZONA});
+    return v.setZone(ZONA);
 }
-function fecha(d) { return local(d).slice(0, 10); }
-function hora(d) { return d.toLocaleTimeString('es-CL', {hour: '2-digit', minute: '2-digit', hour12: false}); }
-function lunesDe(d) { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - ((x.getDay() + 6) % 7)); return x; }
-function sumarDias(d, n) { const x = new Date(d); x.setDate(x.getDate() + n); return x; }
+function local(v) { return dt(v).toFormat("yyyy-LL-dd'T'HH:mm:ss"); }   // hora de Santiago sin zona, como la espera la API
+function fecha(v) { return dt(v).toISODate(); }
+function hora(v) { return dt(v).toFormat('HH:mm'); }
+function lunesDe(v) { return dt(v).startOf('week'); }   // en Luxon la semana parte el lunes
+function sumarDias(d, n) { return dt(d).plus({days: n}); }
+function diaYMes(d) { return `${d.day}/${d.month}`; }
 function colorTurno(codigo) { const i = CODIGOS.indexOf(codigo); if (i >= 0) return COLORES_TURNO[i % COLORES_TURNO.length]; let h = 0; for (const c of codigo) h = (h * 31 + c.charCodeAt(0)) >>> 0; return COLORES_TURNO[h % COLORES_TURNO.length]; }
 function filtros() { return {cargo: document.getElementById('filtroCargo').value, texto: document.getElementById('filtroTexto').value.trim().toLowerCase()}; }
 function pasaFiltro(nombre, cargo) { const f = filtros(); return (!f.cargo || cargo === f.cargo) && (!f.texto || nombre.toLowerCase().includes(f.texto)); }
@@ -257,8 +267,8 @@ function urlTurnos(desde, hasta) {
            (f.cargo ? `&cargo=${encodeURIComponent(f.cargo)}` : '');
 }
 
-let vista = 'grilla', semana = lunesDe(new Date()), seleccion = null, calendar, porEliminar = null;
-let diaSel = (new Date().getDay() + 6) % 7;            // día visible en el celular (0 = lunes)
+let vista = 'grilla', semana = lunesDe(ahora()), seleccion = null, calendar, porEliminar = null;
+let diaSel = ahora().weekday - 1;                      // día visible en el celular (0 = lunes)
 const esCelular = () => window.innerWidth < 768;
 try { vista = localStorage.getItem('amaus-vista-sup') || 'grilla'; } catch (e) {}
 
@@ -266,24 +276,24 @@ try { vista = localStorage.getItem('amaus-vista-sup') || 'grilla'; } catch (e) {
 async function cargarGrilla() {
     const fin = sumarDias(semana, 7);
     document.getElementById('tituloSemana').textContent =
-        `${semana.toLocaleDateString('es-CL', {day: 'numeric', month: 'short'})} – ${sumarDias(semana, 6).toLocaleDateString('es-CL', {day: 'numeric', month: 'short', year: 'numeric'})}`;
+        `${semana.setLocale('es').toFormat('d LLL')} – ${sumarDias(semana, 6).setLocale('es').toFormat('d LLL yyyy')}`;
     const cont = document.getElementById('grilla');
     const r = await api(urlTurnos(semana, fin), 'GET');
     if (!r.ok) { cont.innerHTML = '<p class="p-4 text-red-700">No se pudieron cargar los turnos.</p>'; return; }
     const porEmpleado = {};
     for (const ev of r.data) {
-        const ini = new Date(ev.start), dia = Math.floor((new Date(ini.getFullYear(), ini.getMonth(), ini.getDate()) - semana) / 864e5);
+        const ini = dt(ev.start), dia = Math.round(ini.startOf('day').diff(semana, 'days').days);
         if (dia < 0 || dia > 6) continue;
-        (porEmpleado[ev.extendedProps.empleado] ||= []).push({...ev, ini, fin: new Date(ev.end), dia});
+        (porEmpleado[ev.extendedProps.empleado] ||= []).push({...ev, ini, fin: dt(ev.end), dia});
     }
-    const hoy = fecha(new Date());
+    const hoy = fecha(ahora());
     const filas = EMPLEADOS.filter(e => pasaFiltro(e.nombre, e.cargo));
     if (esCelular()) return pintarDia(cont, filas, porEmpleado, hoy);
     let html = `<table class="w-full text-sm border-collapse"><thead class="sticky top-0 z-10 bg-gray-50"><tr>
         <th class="text-left p-2 border-b min-w-[12rem] sticky left-0 bg-gray-50">Colaborador</th>`;
     for (let i = 0; i < 7; i++) {
         const d = sumarDias(semana, i), esHoy = fecha(d) === hoy;
-        html += `<th class="p-2 border-b border-l text-center min-w-[6.5rem] ${i === 6 ? 'text-red-700' : ''} ${esHoy ? 'col-hoy' : ''}">${DIAS[i]} ${d.getDate()}/${d.getMonth() + 1}</th>`;
+        html += `<th class="p-2 border-b border-l text-center min-w-[6.5rem] ${i === 6 ? 'text-red-700' : ''} ${esHoy ? 'col-hoy' : ''}">${DIAS[i]} ${diaYMes(d)}</th>`;
     }
     html += '<th class="p-2 border-b border-l text-center">Horas</th></tr></thead><tbody>';
     for (const e of filas) {
@@ -296,7 +306,7 @@ async function cargarGrilla() {
             html += `<td class="celda p-1 border-l align-top ${fecha(sumarDias(semana, i)) === hoy ? 'col-hoy' : ''}">`;
             for (const t of delDia) {
                 const cod = t.extendedProps.turno;
-                html += `<button type="button" data-id="${t.id}" data-texto="${esc(cod)} de ${esc(e.nombre)} el ${DIAS[i]} ${t.ini.getDate()}/${t.ini.getMonth() + 1}"
+                html += `<button type="button" data-id="${t.id}" data-texto="${esc(cod)} de ${esc(e.nombre)} el ${DIAS[i]} ${diaYMes(t.ini)}"
                     class="chip ${t.extendedProps.publicado ? '' : 'chip-borrador'} w-full text-left text-white rounded px-2 py-1 mb-1 leading-tight"
                     style="background-color:${colorTurno(cod)}" title="${t.extendedProps.publicado ? 'Publicado' : 'Borrador'} · clic para eliminar">
                     <span class="block font-semibold text-xs">${esc(cod)}</span><span class="block text-xs">${hora(t.ini)}–${hora(t.fin)}</span></button>`;
@@ -320,7 +330,7 @@ function pintarDia(cont, filas, porEmpleado, hoy) {
         const d = sumarDias(semana, i), sel = i === diaSel, esHoy = fecha(d) === hoy;
         html += `<button type="button" role="tab" aria-selected="${sel}" data-dia="${i}" class="dia rounded-lg py-1.5 text-center leading-tight transition-colors
                  ${sel ? 'bg-blue-600 text-white' : esHoy ? 'col-hoy' : 'hover:bg-gray-100'} ${i === 6 && !sel ? 'text-red-600' : ''}">
-                 <span class="block text-[11px]">${DIAS[i]}</span><span class="block font-semibold">${d.getDate()}</span></button>`;
+                 <span class="block text-[11px]">${DIAS[i]}</span><span class="block font-semibold">${d.day}</span></button>`;
     }
     html += '</div><ul class="divide-y">';
     for (const e of filas) {
@@ -365,7 +375,7 @@ function individual() { return document.getElementById('chkIndividual').checked 
 function crearCalendario() {
     const horas = rangoHorario();
     calendar = new FullCalendar.Calendar(document.getElementById('calendar'), {
-        initialView: esCelular() ? 'listWeek' : 'timeGridWeek', locale: 'es', firstDay: 1, height: 'auto', nowIndicator: true, initialDate: semana,
+        initialView: esCelular() ? 'listWeek' : 'timeGridWeek', locale: 'es', timeZone: ZONA, firstDay: 1, height: 'auto', nowIndicator: true, initialDate: semana.toISODate(),
         headerToolbar: barraCalendario(),
         windowResize: () => {  // al girar la tableta o achicar la ventana, el calendario cambia a una vista que quepa
             calendar.setOption('headerToolbar', barraCalendario());
@@ -378,7 +388,7 @@ function crearCalendario() {
         eventMaxStack: 3, dayMaxEvents: 4, slotEventOverlap: false, moreLinkText: n => `+${n} más`,
         editable: true, selectable: true, selectMirror: true,
         events: async (info, ok, falla) => {
-            const r = await api(urlTurnos(info.start, info.end), 'GET');
+            const r = await api(urlTurnos(info.startStr, info.endStr), 'GET');
             if (!r.ok) { aviso('No se pudieron cargar los turnos.', 'error'); return falla(new Error('carga')); }
             const lista = r.data.filter(ev => pasaFiltro(ev.extendedProps.nombre || ev.title, ev.extendedProps.cargo)).map(ev => ({
                 ...ev, title: `${ev.extendedProps.turno} · ${ev.extendedProps.nombre}`,
@@ -424,9 +434,9 @@ function ajustarHoras(lista) {
     // Si algún turno queda fuera del horario visible (por ejemplo uno creado a mano a las 05:00), se amplía.
     let [ini, fin] = [+calendar.getOption('slotMinTime').slice(0, 2), +calendar.getOption('slotMaxTime').slice(0, 2)];
     for (const ev of lista) {
-        const a = new Date(ev.start), b = new Date(ev.end);
-        ini = Math.min(ini, a.getHours());
-        fin = a.toDateString() !== b.toDateString() ? 24 : Math.max(fin, b.getHours() + (b.getMinutes() ? 1 : 0));
+        const a = dt(ev.start), b = dt(ev.end);
+        ini = Math.min(ini, a.hour);
+        fin = a.toISODate() !== b.toISODate() ? 24 : Math.max(fin, b.hour + (b.minute ? 1 : 0));
     }
     const p = n => String(n).padStart(2, '0') + ':00:00';
     if (p(ini) !== calendar.getOption('slotMinTime')) calendar.setOption('slotMinTime', p(ini));
@@ -435,7 +445,7 @@ function ajustarHoras(lista) {
 function abrirGrupo(ev) {
     const p = ev.extendedProps;
     document.getElementById('grupoTitulo').textContent = `${p.turno} · ${p.miembros.length} ${p.miembros.length === 1 ? 'persona' : 'personas'}`;
-    document.getElementById('grupoSub').textContent = `${ev.start.toLocaleDateString('es-CL', {weekday: 'long', day: 'numeric', month: 'long'})}, ${hora(ev.start)}–${hora(ev.end)}`;
+    document.getElementById('grupoSub').textContent = `${dt(ev.start).setLocale('es').toFormat("cccc d 'de' LLLL")}, ${hora(ev.start)}–${hora(ev.end)}`;
     const ul = document.getElementById('grupoLista');
     ul.innerHTML = p.miembros.map(m => `<li class="flex items-center justify-between gap-2 py-2">
         <span><span class="font-medium">${esc(m.nombre)}</span><span class="block text-xs text-gray-500">${esc(m.cargo)} · ${m.publicado ? 'Publicado' : 'Borrador'}</span></span>
@@ -452,16 +462,16 @@ function cambiarVista(v) {
     ['grilla', 'leyenda', 'navSemana'].forEach(id => document.getElementById(id).classList.toggle('hidden', !grilla));
     const opc = document.getElementById('opcIndividual'); opc.classList.toggle('hidden', grilla); opc.classList.toggle('flex', !grilla);
     document.getElementById('calendar').classList.toggle('hidden', grilla);
-    document.getElementById('vistaGrilla').className = 'px-3 py-1.5 ' + (grilla ? 'bg-blue-600 text-white' : '');
-    document.getElementById('vistaCalendario').className = 'px-3 py-1.5 border-l ' + (grilla ? '' : 'bg-blue-600 text-white');
+    document.getElementById('vistaGrilla').className = 'px-3 py-1.5 inline-flex items-center gap-1.5 ' + (grilla ? 'bg-blue-600 text-white' : '');
+    document.getElementById('vistaCalendario').className = 'px-3 py-1.5 border-l inline-flex items-center gap-1.5 ' + (grilla ? '' : 'bg-blue-600 text-white');
     if (grilla) { cargarGrilla(); cargarCobertura(); }
-    else { if (!calendar) crearCalendario(); else { calendar.gotoDate(semana); calendar.updateSize(); calendar.refetchEvents(); } }
+    else { if (!calendar) crearCalendario(); else { calendar.gotoDate(semana.toISODate()); calendar.updateSize(); calendar.refetchEvents(); } }
 }
-function moverSemana(n) { semana = n === 0 ? lunesDe(new Date()) : sumarDias(semana, 7 * n); recargar(); }
+function moverSemana(n) { semana = n === 0 ? lunesDe(ahora()) : sumarDias(semana, 7 * n); recargar(); }
 function recargar() { if (vista === 'grilla') { cargarGrilla(); cargarCobertura(); } else calendar.refetchEvents(); }
 function rangoVisible() {
     if (vista === 'grilla' || !calendar) return [semana, sumarDias(semana, 6)];
-    return [calendar.view.activeStart, new Date(calendar.view.activeEnd.getTime() - 1)];
+    return [dt(calendar.view.activeStart), dt(calendar.view.activeEnd).minus({milliseconds: 1})];
 }
 
 // ----------------------------------------------------------------- asignar / eliminar / mover
@@ -474,11 +484,12 @@ function mostrarCampos() {
 function abrirAsignar(o = {}) {
     // o.rango: selección en el calendario · o.dia + o.empleado: «+» de la grilla · sin datos: botón «Asignar turno»
     seleccion = o;
-    const dia = o.dia || (o.rango ? o.rango.start : (new Date() >= semana && new Date() < sumarDias(semana, 7) ? new Date() : semana));
+    const hoy = ahora();
+    const dia = o.dia || (o.rango ? dt(o.rango.startStr) : (hoy >= semana && hoy < sumarDias(semana, 7) ? hoy : semana));
     const conHoras = o.rango && !o.rango.allDay;
     document.getElementById('fechaTurno').value = fecha(dia);
-    document.getElementById('inicioTurno').value = conHoras ? local(o.rango.start).slice(0, 16) : fecha(dia) + 'T08:00';
-    document.getElementById('finTurno').value = conHoras ? local(o.rango.end).slice(0, 16) : fecha(dia) + 'T16:00';
+    document.getElementById('inicioTurno').value = conHoras ? local(o.rango.startStr).slice(0, 16) : fecha(dia) + 'T08:00';
+    document.getElementById('finTurno').value = conHoras ? local(o.rango.endStr).slice(0, 16) : fecha(dia) + 'T16:00';
     document.getElementById('selTurno').value = conHoras ? '' : CATALOGO_DEFECTO;
     if (o.empleado) document.getElementById('selEmpleado').value = o.empleado;
     document.getElementById('errorAsignacion').classList.add('hidden');
@@ -504,8 +515,8 @@ async function guardarAsignacion(e) {
     guardando = document.getElementById('btnGuardar').disabled = false;
     if (!r.ok) { err.textContent = mensajeError(r.data, 'No se pudo asignar el turno.'); err.classList.remove('hidden'); return; }
     cerrarModal();
-    const dia = new Date((body.fecha_ejecucion || body.inicio.slice(0, 10)) + 'T12:00:00');
-    if (dia < semana || dia >= sumarDias(semana, 7)) { semana = lunesDe(dia); if (calendar) calendar.gotoDate(semana); }
+    const dia = dt(body.fecha_ejecucion || body.inicio.slice(0, 10));
+    if (dia < semana || dia >= sumarDias(semana, 7)) { semana = lunesDe(dia); if (calendar) calendar.gotoDate(semana.toISODate()); }
     recargar(); cargarCobertura();
     aviso('Turno asignado. Publícalo para que aparezca en el portal del colaborador.', 'ok');
 }
@@ -524,7 +535,7 @@ function pedirEliminar(id, texto) {
 function cerrarEliminar() { const m = document.getElementById('modalEliminar'); m.classList.add('hidden'); m.classList.remove('flex'); porEliminar = null; }
 
 async function guardarCambio(info) {
-    const r = await api(`/api/turnos/${info.event.id}/`, 'PATCH', {inicio: local(info.event.start), fin: local(info.event.end)});
+    const r = await api(`/api/turnos/${info.event.id}/`, 'PATCH', {inicio: info.event.startStr, fin: info.event.endStr});
     if (r.ok) { aviso('Turno actualizado.', 'ok'); cargarCobertura(); }
     else { info.revert(); aviso(mensajeError(r.data, 'No se pudo actualizar el turno.'), 'error'); }
 }
@@ -538,7 +549,7 @@ async function cargarCobertura() {
     document.getElementById('puntoCobertura').classList.toggle('hidden', !r.data.slice(0, 7).some(d => d.estado !== 'Completo'));
     el.innerHTML = r.data.slice(0, 7).map(d => {
         const ok = d.estado === 'Completo';
-        const dia = new Date(d.fecha + 'T12:00:00').toLocaleDateString('es-CL', {weekday: 'short', day: '2-digit', month: '2-digit'});
+        const dia = dt(d.fecha).setLocale('es').toFormat('ccc dd/LL');
         return `<div class="flex justify-between ${ok ? 'text-green-700' : 'text-red-700 font-semibold'}"><span>${dia}</span><span>${d.asignados}/${d.minimo} · ${d.estado}</span></div>`;
     }).join('');
 }
@@ -573,7 +584,7 @@ document.addEventListener('DOMContentLoaded', () => {
     };
     document.getElementById('btnPublicar').onclick = () => {
         const [ini, fin] = rangoVisible();
-        confirmar(`Se publicarán los turnos del ${ini.toLocaleDateString('es-CL')} al ${fin.toLocaleDateString('es-CL')} de ${SUCURSAL}. Los colaboradores recibirán un aviso.`, async () => {
+        confirmar(`Se publicarán los turnos del ${ini.toFormat('dd/LL/yyyy')} al ${fin.toFormat('dd/LL/yyyy')} de ${SUCURSAL}. Los colaboradores recibirán un aviso.`, async () => {
             const r = await api('/api/publicar/', 'POST', {desde: fecha(ini), hasta: fecha(fin), sucursal: SUCURSAL});
             if (r.ok) { aviso(r.data.mensaje, 'ok'); recargar(); } else aviso(mensajeError(r.data, 'No se pudieron publicar los turnos.'), 'error');
         });
