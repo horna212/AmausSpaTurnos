@@ -89,3 +89,17 @@ def test_alta_con_enlace_para_whatsapp_sin_correo(client, administrador):
     html = client.get('/administrador/?vista=colaboradores').content.decode()
     assert 'https://wa.me/?text=' in html and '/activar/' in html and 'Compartir por WhatsApp' in html
     assert not mail.outbox
+
+
+def test_url_publica_reemplaza_localhost_en_los_enlaces(client, supervisor, equipo, settings):
+    settings.URL_PUBLICA = 'http://192.168.1.10:8000'
+    equipo[0].usuario.email = 'caja@correo.cl'; equipo[0].usuario.save()
+    client.force_login(supervisor)
+    client.post('/comunicados/', {'titulo': 'Aviso', 'mensaje': 'Texto', 'cargo': 'Caja', 'por_correo': '1'}, HTTP_HOST='localhost:8000')
+    assert 'http://192.168.1.10:8000/comunicados/' in mail.outbox[0].body
+
+
+def test_aviso_si_se_trabaja_por_localhost_sin_url_publica(client, supervisor, settings):
+    settings.URL_PUBLICA = ''
+    client.force_login(supervisor)
+    assert 'URL_PUBLICA' in client.get('/comunicados/', HTTP_HOST='localhost').content.decode()

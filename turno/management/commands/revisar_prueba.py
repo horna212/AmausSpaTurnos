@@ -33,6 +33,11 @@ class Command(BaseCommand):
         hosts = [h for h in settings.ALLOWED_HOSTS if h not in ('localhost', '127.0.0.1')]
         self.item(bool(hosts), f'Direcciones permitidas: {", ".join(settings.ALLOWED_HOSTS)}',
                   'ALLOWED_HOSTS solo tiene localhost: agregue la IP del PC o el dominio por el que entrarán las personas.')
+        publica = settings.URL_PUBLICA
+        self.item(bool(publica) and not any(x in publica for x in ('localhost', '127.0.0.1')),
+                  f'URL_PUBLICA para los enlaces de correos y WhatsApp: {publica}',
+                  'Falta URL_PUBLICA en el .env (por ejemplo http://192.168.1.10:8000): sin ella, los enlaces enviados '
+                  'desde localhost no abren en los teléfonos.')
         self.item(bool(getattr(settings, 'CSRF_TRUSTED_ORIGINS', [])), 'CSRF_TRUSTED_ORIGINS configurado',
                   'Falta CSRF_TRUSTED_ORIGINS con la dirección completa (http://IP:8000 o https://dominio).')
 

@@ -9,6 +9,7 @@ from django.views.decorators.http import require_POST
 from .models import Comunicado, Empleado, LecturaComunicado
 from .permisos import roles_de
 from . import services as S
+from .enlaces import es_local, url_absoluta
 
 
 def _es_jefatura(user):
@@ -24,13 +25,13 @@ def comunicados(request):
         try:
             c = S.crear_comunicado(request.user, request.POST.get('titulo'), request.POST.get('mensaje'),
                                    request.POST.get('sucursal'), request.POST.get('cargo'),
-                                   request.POST.get('por_correo') == '1', request.build_absolute_uri('/'))
+                                   request.POST.get('por_correo') == '1', url_absoluta(request, '/'))
             messages.success(request, f'Comunicado enviado a {c.lecturas.count()} colaboradores.')
             return redirect('comunicado', pk=c.pk)
         except S.ErrorNegocio as e:
             messages.error(request, e.mensaje)
             return redirect('comunicados')
-    ctx = {'jefatura': jefatura}
+    ctx = {'jefatura': jefatura, 'enlace_local': es_local(request)}
     if jefatura:
         ctx['enviados'] = (Comunicado.objects.select_related('autor')
                            .annotate(total=Count('lecturas'), confirmados=Count('lecturas', filter=Q(lecturas__confirmado__isnull=False)))[:50])

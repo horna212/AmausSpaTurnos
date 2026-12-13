@@ -240,7 +240,8 @@ def _enlace_activacion(request, user):
     from django.urls import reverse
     from django.utils.encoding import force_bytes
     from django.utils.http import urlsafe_base64_encode
-    return request.build_absolute_uri(reverse('activar-cuenta', args=[
+    from .enlaces import url_absoluta
+    return url_absoluta(request, reverse('activar-cuenta', args=[
         urlsafe_base64_encode(force_bytes(user.pk)), default_token_generator.make_token(user)]))
 
 

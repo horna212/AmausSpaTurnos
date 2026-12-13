@@ -411,6 +411,12 @@ A) ANTES DEL DÍA DE LA PRUEBA
       Agregue esa dirección a ALLOWED_HOSTS y CSRF_TRUSTED_ORIGINS, y
       si es pública ponga DEBUG=False.
 
+   4b. Indicar en el .env la dirección que usarán los participantes,
+      para que los enlaces de los correos y de WhatsApp abran en sus
+      teléfonos aunque usted trabaje desde localhost:
+         URL_PUBLICA=http://192.168.1.45:8000   (o el dominio del túnel)
+      y recrear los contenedores (docker compose up -d --force-recreate).
+
    5. Revisar que todo esté listo (y enviarse un correo de prueba):
          docker compose exec web python manage.py revisar_prueba --correo su@correo.cl
       Debe terminar con "Todo listo para la prueba".

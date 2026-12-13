@@ -110,6 +110,9 @@ EMAIL_HOST_USER = os.environ.get('EMAIL_HOST_USER', '')
 EMAIL_HOST_PASSWORD = os.environ.get('EMAIL_HOST_PASSWORD', '')
 EMAIL_USE_TLS = env_bool('EMAIL_USE_TLS', True)
 DEFAULT_FROM_EMAIL = os.environ.get('DEFAULT_FROM_EMAIL', 'Amaus Turnos <no-responder@amausturnos.cl>')
+# Dirección con que los colaboradores abren la plataforma (p. ej. http://192.168.1.10:8000 o https://turnos.empresa.cl).
+# Los enlaces de los correos y de WhatsApp se arman con ella aunque quien los envíe haya entrado por localhost.
+URL_PUBLICA = os.environ.get('URL_PUBLICA', '').strip().rstrip('/')
 
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'inicio'
