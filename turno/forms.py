@@ -24,6 +24,7 @@ class AltaColaboradorForm(forms.ModelForm):
     metodo = forms.ChoiceField(
         label='¿Cómo obtendrá su contraseña?', widget=forms.RadioSelect, initial='invitacion',
         choices=[('invitacion', 'Enviar invitación por correo (recomendado): crea su propia contraseña desde un enlace.'),
+                 ('enlace', 'Generar enlace para compartir por WhatsApp: crea su propia contraseña; sirve si no tiene correo.'),
                  ('temporal', 'Generar contraseña temporal: se muestra una sola vez y deberá cambiarla al ingresar.')],
     )
 

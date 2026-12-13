@@ -190,3 +190,34 @@ class Marca(models.Model):
 
     def __str__(self):
         return self.nombre
+
+
+class Comunicado(models.Model):
+    """Mensaje del supervisor o de RR. HH. a un grupo de colaboradores, con confirmación de lectura.
+    Deja constancia de qué se informó, a quién y quién lo confirmó."""
+    autor = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.PROTECT, related_name='comunicados_enviados')
+    titulo = models.CharField(max_length=120)
+    mensaje = models.TextField(max_length=2000)
+    sucursal = models.CharField(max_length=60, blank=True)  # vacío = todas
+    cargo = models.CharField(max_length=60, blank=True)     # vacío = todos
+    por_correo = models.BooleanField(default=False)
+    creado = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-creado']
+
+    def __str__(self):
+        return self.titulo
+
+    @property
+    def destino(self):
+        return ' · '.join([self.sucursal or 'Todas las sucursales', self.cargo or 'todos los cargos'])
+
+
+class LecturaComunicado(models.Model):
+    comunicado = models.ForeignKey(Comunicado, on_delete=models.CASCADE, related_name='lecturas')
+    usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='lecturas_comunicados')
+    confirmado = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['comunicado', 'usuario'], name='una_lectura_por_persona')]

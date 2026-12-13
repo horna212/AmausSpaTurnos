@@ -223,8 +223,7 @@ def _enviar_invitacion(request, user, conexion=None):
     from django.urls import reverse
     from django.utils.encoding import force_bytes
     from django.utils.http import urlsafe_base64_encode
-    enlace = request.build_absolute_uri(reverse('activar-cuenta', args=[
-        urlsafe_base64_encode(force_bytes(user.pk)), default_token_generator.make_token(user)]))
+    enlace = _enlace_activacion(request, user)
     try:
         send_mail('Activa tu cuenta de Amaus Turnos',
                   f'Hola {user.first_name}:\n\nSe creó tu cuenta en Amaus Turnos. Tu usuario es tu RUT ({user.username}).\n'
@@ -234,6 +233,27 @@ def _enviar_invitacion(request, user, conexion=None):
         logging.getLogger(__name__).exception('No se pudo enviar la invitación a %s', user.email)
         return enlace, False
     return enlace, True
+
+
+def _enlace_activacion(request, user):
+    from django.contrib.auth.tokens import default_token_generator
+    from django.urls import reverse
+    from django.utils.encoding import force_bytes
+    from django.utils.http import urlsafe_base64_encode
+    return request.build_absolute_uri(reverse('activar-cuenta', args=[
+        urlsafe_base64_encode(force_bytes(user.pk)), default_token_generator.make_token(user)]))
+
+
+def _compartir_activacion(request, user, empleado):
+    """Enlace de activación para entregar por WhatsApp u otro medio cuando el colaborador no tiene correo.
+    Se comparte el enlace (un solo uso, 72 horas) y nunca una contraseña."""
+    from urllib.parse import quote
+    from .contexto import _marca
+    enlace = _enlace_activacion(request, user)
+    app = _marca()['nombre_app']
+    texto = (f'Hola {empleado.nombre_completo.split()[0]}: se creó tu cuenta en {app}. Tu usuario es tu RUT ({user.username}). '
+             f'Crea tu contraseña en este enlace (vence en 72 horas y sirve una sola vez): {enlace}')
+    return {'enlace': enlace, 'whatsapp': 'https://wa.me/?text=' + quote(texto)}
 
 
 def _correo_local():
@@ -248,6 +268,8 @@ def _informar_acceso(request, empleado, user, clave, metodo):
     dato = {'nombre': empleado.nombre_completo, 'usuario': user.username, 'metodo': metodo}
     if metodo == 'temporal':
         dato['clave'] = clave
+    elif metodo == 'enlace':
+        dato.update(_compartir_activacion(request, user, empleado))
     else:
         enlace, enviado = _enviar_invitacion(request, user)
         dato['email'] = user.email
@@ -329,8 +351,19 @@ def panel_administrador(request):
            'importacion_resultado': request.session.pop('importacion_resultado', None)}
     if vista == 'catalogo':
         ctx['catalogo'] = TurnoCatalogo.objects.all()
-        ctx['reglas'] = [{'r': r, 'limites': S.LIMITES_REGLAS.get(r.codigo, (0, 999, False))}
+        unidades = {'DOTACION_MIN_DIA': 'personas', 'DOMINGOS_LIBRES_MES': 'domingos'}
+        cambios = {}
+        for b in BitacoraAuditoria.objects.filter(accion_realizada='EDITAR_REGLA').order_by('-marca_temporal_utc')[:200]:
+            codigo = (b.valor_nuevo or {}).get('codigo')
+            if codigo and codigo not in cambios:
+                cambios[codigo] = b
+        nombres = {u.username: (u.get_full_name() or u.username)
+                   for u in User.objects.filter(username__in=[b.id_usuario for b in cambios.values()])}
+        ctx['reglas'] = [{'r': r, 'limites': S.LIMITES_REGLAS.get(r.codigo, (0, 999, False)),
+                          'unidad': unidades.get(r.codigo, 'h'),
+                          'cambio': cambios.get(r.codigo), 'autor': nombres.get(getattr(cambios.get(r.codigo), 'id_usuario', ''), '')}
                          for r in ReglaNormativa.objects.order_by('codigo')]
+        ctx['tope_diario'] = float(S.MotorReglasDT.regla('TOPE_DIARIO_HORAS'))
         ctx['en_uso'] = set(AsignacionTurno.objects.values_list('turno_id', flat=True).distinct())
     elif vista == 'apariencia':
         from .models import Marca

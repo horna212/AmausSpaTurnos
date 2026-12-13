@@ -41,7 +41,15 @@
 
             {% if acceso_generado %}
             <div class="mb-6 p-4 rounded-lg border-l-4 border-yellow-500 bg-yellow-50 text-yellow-800 text-sm" role="alert">
-                {% if acceso_generado.metodo == 'temporal' %}
+                {% if acceso_generado.metodo == 'enlace' %}
+                <p class="font-semibold">Enlace de activación de {{ acceso_generado.nombre }} (usuario {{ acceso_generado.usuario }})</p>
+                <p class="mt-1">Envíeselo por WhatsApp o por el medio que prefiera. Sirve una sola vez, vence en 72 horas y con él creará su propia contraseña.</p>
+                <p class="my-2"><code id="enlaceActivacion" class="block text-xs break-all bg-white text-gray-900 px-2 py-1 rounded border select-all">{{ acceso_generado.enlace }}</code></p>
+                <div class="flex flex-wrap gap-2">
+                    <a href="{{ acceso_generado.whatsapp }}" target="_blank" rel="noopener" class="inline-flex items-center gap-2 px-3 py-2 rounded-lg bg-green-600 hover:bg-green-700 text-white font-medium">{% include 'turno/_icono.html' with nombre='compartir' clase='w-4 h-4' %} Compartir por WhatsApp</a>
+                    <button type="button" onclick="copiarEnlace(this)" class="px-3 py-2 rounded-lg border bg-white text-gray-800">Copiar enlace</button>
+                </div>
+                {% elif acceso_generado.metodo == 'temporal' %}
                 <p class="font-semibold">Contraseña temporal de {{ acceso_generado.nombre }} (usuario {{ acceso_generado.usuario }})</p>
                 <p class="my-2"><code class="text-lg font-mono bg-white text-gray-900 px-3 py-1 rounded border select-all">{{ acceso_generado.clave }}</code></p>
                 <p>Entréguela personalmente. Se mostrará solo esta vez y el sistema le pedirá cambiarla al primer ingreso.</p>
@@ -92,59 +100,141 @@
             </section>
         {% endif %}
         {% if vista == 'catalogo' %}
-            <div class="grid grid-cols-1 xl:grid-cols-2 gap-6 text-sm items-start">
-                <section class="bg-white rounded-xl shadow-sm border p-4 min-w-0">
-                    <h3 class="font-semibold text-base mb-1">Turnos del catálogo</h3>
-                    <p class="text-gray-500 mb-3">Si la hora de término es menor que la de inicio, el turno termina al día siguiente. Un turno ya usado en la planificación no se elimina: se desactiva.</p>
-                    <div class="hidden sm:flex items-center gap-2 text-gray-500 border-b pb-2 font-medium">
-                        <span class="w-28">Código</span><span class="w-28">Inicio</span><span class="w-28">Término</span>
-                        <span class="w-12">Horas</span><span class="w-20">Estado</span>
+            <div class="space-y-6 text-sm">
+                <section class="bg-white rounded-xl shadow-sm border min-w-0">
+                    <div class="p-4 flex flex-wrap items-start justify-between gap-3 border-b">
+                        <div class="min-w-0"><h3 class="font-semibold text-base">Turnos del catálogo</h3>
+                            <p class="text-gray-500">Horarios tipo que el supervisor asigna en la planificación. Un turno ya usado no se elimina: se desactiva.</p></div>
+                        <button type="button" onclick="abrirTurno()" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg font-medium flex-shrink-0">+ Nuevo turno</button>
                     </div>
-                    <div class="divide-y">
-                    {% for t in catalogo %}
-                    <form method="post" action="{% url 'catalogo-turnos' %}" class="grid grid-cols-3 sm:flex sm:flex-wrap items-center gap-2 py-3 sm:py-2">{% csrf_token %}
-                        <input type="hidden" name="id_turno" value="{{ t.pk }}">
-                        <input name="codigo_turno" value="{{ t.codigo_turno }}" required maxlength="20" aria-label="Código" class="w-full sm:w-28 min-w-0 px-2 py-1 border rounded uppercase">
-                        <input type="time" name="hora_inicio" value="{{ t.hora_inicio|time:'H:i' }}" required aria-label="Hora de inicio" class="w-full sm:w-28 min-w-0 px-2 py-1 border rounded">
-                        <input type="time" name="hora_fin" value="{{ t.hora_fin|time:'H:i' }}" required aria-label="Hora de término" class="w-full sm:w-28 min-w-0 px-2 py-1 border rounded">
-                        <div class="col-span-3 flex flex-wrap items-center gap-2 sm:contents">
-                        <span class="w-12 text-gray-500">{{ t.duracion_horas|floatformat:"-1" }} h</span>
-                        {% if t.activo %}<span class="w-20 text-green-600">● Activo</span>{% else %}<span class="w-20 text-gray-400">● Inactivo</span>{% endif %}
-                        <button name="action" value="editar" class="px-3 py-1 bg-blue-600 text-white rounded">Guardar</button>
-                        {% if t.activo %}<button name="action" value="desactivar" formnovalidate class="px-3 py-1 bg-gray-200 rounded">Desactivar</button>
-                        {% else %}<button name="action" value="activar" formnovalidate class="px-3 py-1 bg-gray-200 rounded">Activar</button>{% endif %}
-                        {% if t.pk not in en_uso %}<button name="action" value="eliminar" formnovalidate class="px-3 py-1 text-red-600 hover:underline">Eliminar</button>{% endif %}
-                        </div>
-                    </form>
-                    {% empty %}<p class="py-4 text-gray-500">Sin turnos.</p>{% endfor %}
-                    </div>
-                    <form method="post" action="{% url 'catalogo-turnos' %}" class="mt-4 pt-4 border-t flex flex-wrap items-end gap-2">{% csrf_token %}
-                        <input type="hidden" name="action" value="crear">
-                        <label>Código<input name="codigo_turno" required maxlength="20" placeholder="NOCHE" class="block w-28 px-2 py-1 border rounded uppercase"></label>
-                        <label>Inicio<input type="time" name="hora_inicio" required class="block w-28 px-2 py-1 border rounded"></label>
-                        <label>Término<input type="time" name="hora_fin" required class="block w-28 px-2 py-1 border rounded"></label>
-                        <button class="px-4 py-1.5 bg-green-600 text-white rounded">+ Agregar turno</button>
-                    </form>
+                    <div class="overflow-x-auto"><table class="w-full text-left">
+                        <thead class="text-gray-500 bg-gray-50"><tr><th class="px-4 py-2 font-medium">Código</th><th class="px-4 py-2 font-medium">Horario</th><th class="px-4 py-2 font-medium">Duración</th><th class="px-4 py-2 font-medium">Estado</th><th class="px-4 py-2"><span class="sr-only">Acciones</span></th></tr></thead>
+                        <tbody class="divide-y">
+                        {% for t in catalogo %}
+                        <tr class="{% if not t.activo %}text-gray-400{% endif %}">
+                            <td class="px-4 py-3 font-semibold">{{ t.codigo_turno }}</td>
+                            <td class="px-4 py-3 whitespace-nowrap">{{ t.hora_inicio|time:'H:i' }} – {{ t.hora_fin|time:'H:i' }}{% if t.hora_fin <= t.hora_inicio %} <span class="ml-1 text-xs px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700">termina al día siguiente</span>{% endif %}</td>
+                            <td class="px-4 py-3">{{ t.duracion_horas|floatformat:"-1" }} h</td>
+                            <td class="px-4 py-3">{% if t.activo %}<span class="text-xs px-2 py-0.5 rounded-full bg-green-50 text-green-700">● Activo</span>{% else %}<span class="text-xs px-2 py-0.5 rounded-full bg-gray-100 text-gray-500">● Inactivo</span>{% endif %}</td>
+                            <td class="px-4 py-3 text-right"><button type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-blue-600 hover:bg-blue-50 font-medium"
+                                data-id="{{ t.pk }}" data-codigo="{{ t.codigo_turno }}" data-inicio="{{ t.hora_inicio|time:'H:i' }}" data-fin="{{ t.hora_fin|time:'H:i' }}"
+                                data-activo="{{ t.activo|yesno:'1,0' }}" data-en-uso="{% if t.pk in en_uso %}1{% else %}0{% endif %}"
+                                onclick="abrirTurno(this.dataset)" aria-label="Editar turno {{ t.codigo_turno }}">{% include 'turno/_icono.html' with nombre='lapiz' clase='w-4 h-4' %} Editar</button></td>
+                        </tr>
+                        {% empty %}<tr><td colspan="5" class="px-4 py-6 text-center text-gray-500">Aún no hay turnos. Cree el primero con «+ Nuevo turno».</td></tr>{% endfor %}
+                        </tbody>
+                    </table></div>
                 </section>
 
-                <section id="reglas" class="bg-white rounded-xl shadow-sm border p-4 min-w-0">
-                    <h3 class="font-semibold text-base mb-1">Reglas normativas (RNF-10)</h3>
-                    <p class="text-gray-500 mb-3">Cuando cambie la ley (por ejemplo, la jornada de 40 horas desde el 26 de abril de 2028), actualice aquí el valor y su fuente. No requiere modificar el programa.</p>
-                    <div class="divide-y">
-                    {% for item in reglas %}{% with r=item.r %}
-                    <form method="post" action="{% url 'editar-regla' r.pk %}" class="py-3 grid grid-cols-2 sm:grid-cols-6 gap-2 items-center">{% csrf_token %}
-                        <div class="sm:col-span-2 sm:col-span-6"><p class="font-medium">{{ r.descripcion }}</p><p class="text-xs text-gray-400">{{ r.codigo }}</p></div>
-                        <label class="col-span-1 sm:col-span-2 text-xs text-gray-500">Valor
-                            <input type="number" name="valor" value="{{ r.valor|floatformat:'-2' }}" min="{{ item.limites.0 }}" max="{{ item.limites.1 }}" step="{% if item.limites.2 %}1{% else %}0.5{% endif %}" required
-                                   class="block w-full px-2 py-1 border rounded text-sm text-gray-800"></label>
-                        <label class="sm:col-span-2 sm:col-span-3 order-last sm:order-none text-xs text-gray-500">Fuente
-                            <input name="fuente" value="{{ r.fuente }}" maxlength="200" class="block w-full px-2 py-1 border rounded text-sm text-gray-800"></label>
-                        <button class="col-span-1 self-end px-3 py-1.5 bg-blue-600 text-white rounded">Guardar</button>
-                    </form>
-                    {% endwith %}{% endfor %}
+                <section id="reglas" class="bg-white rounded-xl shadow-sm border min-w-0">
+                    <div class="p-4 border-b">
+                        <h3 class="font-semibold text-base">Reglas normativas (RNF-10)</h3>
+                        <p class="text-gray-500">Valores que el motor aplica a cada asignación. Cuando cambie la ley (por ejemplo, la jornada de 40 horas desde el 26 de abril de 2028), edite el valor y su fuente: no requiere modificar el programa.</p>
                     </div>
+                    <div class="overflow-x-auto"><table class="w-full text-left">
+                        <thead class="text-gray-500 bg-gray-50"><tr><th class="px-4 py-2 font-medium">Regla</th><th class="px-4 py-2 font-medium">Valor</th><th class="px-4 py-2 font-medium">Fuente</th><th class="px-4 py-2 font-medium">Último cambio</th><th class="px-4 py-2"><span class="sr-only">Acciones</span></th></tr></thead>
+                        <tbody class="divide-y">
+                        {% for item in reglas %}{% with r=item.r %}
+                        <tr>
+                            <td class="px-4 py-3"><p class="font-medium">{{ r.descripcion }}</p><p class="text-xs text-gray-400">{{ r.codigo }}</p></td>
+                            <td class="px-4 py-3 whitespace-nowrap text-base font-semibold">{{ r.valor|floatformat:"-2" }} <span class="text-sm font-normal text-gray-500">{{ item.unidad }}</span></td>
+                            <td class="px-4 py-3 text-gray-600 min-w-[12rem]">{{ r.fuente|default:"—" }}</td>
+                            <td class="px-4 py-3 text-gray-500 whitespace-nowrap">{% if item.cambio %}{{ item.cambio.marca_temporal_utc|date:"d/m/Y H:i" }}<span class="block text-xs">{{ item.autor }}</span>{% else %}Valor inicial{% endif %}</td>
+                            <td class="px-4 py-3 text-right"><button type="button" class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border text-blue-600 hover:bg-blue-50 font-medium"
+                                data-url="{% url 'editar-regla' r.pk %}" data-descripcion="{{ r.descripcion }}" data-codigo="{{ r.codigo }}" data-valor="{{ r.valor|floatformat:'-2' }}"
+                                data-fuente="{{ r.fuente }}" data-min="{{ item.limites.0 }}" data-max="{{ item.limites.1 }}" data-entero="{{ item.limites.2|yesno:'1,0' }}" data-unidad="{{ item.unidad }}"
+                                onclick="abrirRegla(this.dataset)" aria-label="Editar regla {{ r.descripcion }}">{% include 'turno/_icono.html' with nombre='lapiz' clase='w-4 h-4' %} Editar</button></td>
+                        </tr>
+                        {% endwith %}{% endfor %}
+                        </tbody>
+                    </table></div>
                 </section>
             </div>
+
+            <div id="modalTurno" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-stretch sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="tituloTurno">
+                <div class="bg-white w-full sm:max-w-md sm:rounded-xl shadow-2xl overflow-y-auto max-h-screen sm:max-h-[90vh]">
+                    <div class="bg-gray-50 px-6 py-4 border-b flex justify-between items-center">
+                        <h3 id="tituloTurno" class="text-lg font-bold text-gray-800">Nuevo turno</h3>
+                        <button type="button" onclick="cerrar('modalTurno')" class="text-gray-400 text-2xl font-bold" aria-label="Cerrar">&times;</button>
+                    </div>
+                    <form id="formTurno" method="post" action="{% url 'catalogo-turnos' %}" class="p-6 space-y-4 text-sm">{% csrf_token %}
+                        <input type="hidden" name="action" id="turnoAccion" value="crear">
+                        <input type="hidden" name="id_turno" id="turnoId">
+                        <label class="block">Código<input name="codigo_turno" id="turnoCodigo" required maxlength="20" placeholder="NOCHE" class="w-full px-3 py-2 border rounded-lg mt-1 uppercase"></label>
+                        <div class="grid grid-cols-2 gap-3">
+                            <label>Hora de inicio<input type="time" name="hora_inicio" id="turnoInicio" required class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                            <label>Hora de término<input type="time" name="hora_fin" id="turnoFin" required class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                        </div>
+                        <p id="turnoDuracion" class="text-gray-600" aria-live="polite"></p>
+                        <div class="flex flex-wrap gap-2 justify-between pt-2">
+                            <div id="turnoExtras" class="flex gap-2">
+                                <button name="action" value="desactivar" id="turnoEstado" formnovalidate class="px-3 py-2 bg-gray-100 rounded-lg" onclick="return confirm('¿Cambiar el estado de este turno? Un turno inactivo no se puede asignar en la planificación.')">Desactivar</button>
+                                <button name="action" value="eliminar" id="turnoEliminar" formnovalidate class="px-3 py-2 text-red-600 hover:underline" onclick="return confirm('¿Eliminar este turno del catálogo? Esta acción no se puede deshacer.')">Eliminar</button>
+                            </div>
+                            <div class="flex gap-2 ml-auto">
+                                <button type="button" onclick="cerrar('modalTurno')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
+                                <button class="px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar</button>
+                            </div>
+                        </div>
+                    </form>
+                </div>
+            </div>
+
+            <div id="modalRegla" class="fixed inset-0 bg-black bg-opacity-50 z-50 hidden flex items-stretch sm:items-center justify-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="tituloRegla">
+                <div class="bg-white w-full sm:max-w-md sm:rounded-xl shadow-2xl overflow-y-auto max-h-screen sm:max-h-[90vh]">
+                    <div class="bg-gray-50 px-6 py-4 border-b flex justify-between items-center">
+                        <h3 id="tituloRegla" class="text-lg font-bold text-gray-800">Editar regla</h3>
+                        <button type="button" onclick="cerrar('modalRegla')" class="text-gray-400 text-2xl font-bold" aria-label="Cerrar">&times;</button>
+                    </div>
+                    <form id="formRegla" method="post" class="p-6 space-y-4 text-sm">{% csrf_token %}
+                        <div><p id="reglaDescripcion" class="font-semibold text-base"></p><p id="reglaCodigo" class="text-xs text-gray-400"></p></div>
+                        <label class="block">Valor
+                            <div class="flex items-center gap-2 mt-1"><input type="number" name="valor" id="reglaValor" required class="w-32 px-3 py-2 border rounded-lg"><span id="reglaUnidad" class="text-gray-500"></span></div>
+                            <span id="reglaRango" class="block text-xs text-gray-500 mt-1"></span></label>
+                        <label class="block">Fuente<input name="fuente" id="reglaFuente" maxlength="200" placeholder="Ej.: Código del Trabajo, art. 28" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+                        <p class="p-3 rounded-lg bg-yellow-50 text-yellow-800">El nuevo valor se aplica a las asignaciones que se hagan desde ahora; los turnos ya asignados no se recalculan. El cambio queda en el historial de auditoría.</p>
+                        <div class="flex justify-end gap-2">
+                            <button type="button" onclick="cerrar('modalRegla')" class="px-4 py-2 bg-gray-200 rounded-lg">Cancelar</button>
+                            <button class="px-4 py-2 bg-blue-600 text-white rounded-lg">Guardar cambio</button>
+                        </div>
+                    </form>
+                </div>
+            </div>
+            <script>
+                const TOPE_DIARIO = {{ tope_diario|default:10|stringformat:"s" }};
+                function duracionTurno() {
+                    const a = turnoInicio.value, b = turnoFin.value;
+                    if (!a || !b) { turnoDuracion.textContent = ''; return; }
+                    const m = s => +s.slice(0, 2) * 60 + +s.slice(3, 5);
+                    let d = m(b) - m(a); const noche = d <= 0; if (noche) d += 1440;
+                    const h = Math.round(d / 6) / 10;
+                    turnoDuracion.className = h > TOPE_DIARIO ? 'text-red-700 font-medium' : 'text-gray-600';
+                    turnoDuracion.textContent = `Duración: ${String(h).replace('.', ',')} h` + (noche ? ' · termina al día siguiente' : '') +
+                        (h > TOPE_DIARIO ? ` · supera el máximo diario de ${TOPE_DIARIO} h y no se podrá guardar` : '');
+                }
+                function abrirTurno(d) {
+                    const nuevo = !d;
+                    tituloTurno.textContent = nuevo ? 'Nuevo turno' : 'Editar turno ' + d.codigo;
+                    turnoAccion.value = nuevo ? 'crear' : 'editar'; turnoId.value = nuevo ? '' : d.id;
+                    turnoCodigo.value = nuevo ? '' : d.codigo; turnoInicio.value = nuevo ? '' : d.inicio; turnoFin.value = nuevo ? '' : d.fin;
+                    turnoExtras.style.display = nuevo ? 'none' : '';
+                    if (!nuevo) {
+                        const activo = d.activo === '1';
+                        turnoEstado.value = activo ? 'desactivar' : 'activar'; turnoEstado.textContent = activo ? 'Desactivar' : 'Activar';
+                        turnoEliminar.style.display = d.enUso === '1' ? 'none' : '';
+                    }
+                    duracionTurno(); abrir('modalTurno'); turnoCodigo.focus();
+                }
+                function abrirRegla(d) {
+                    formRegla.action = d.url;
+                    reglaDescripcion.textContent = d.descripcion; reglaCodigo.textContent = d.codigo;
+                    reglaValor.value = d.valor; reglaValor.min = d.min; reglaValor.max = d.max; reglaValor.step = d.entero === '1' ? '1' : '0.5';
+                    reglaUnidad.textContent = d.unidad; reglaFuente.value = d.fuente;
+                    reglaRango.textContent = `Valor permitido: entre ${d.min} y ${d.max} ${d.unidad}` + (d.entero === '1' ? ', solo números enteros.' : '.');
+                    abrir('modalRegla'); reglaValor.focus();
+                }
+                [turnoInicio, turnoFin].forEach(el => el.addEventListener('input', duracionTurno));
+            </script>
 
         {% elif vista == 'apariencia' %}
             <section class="bg-white rounded-xl shadow-sm border p-4 mb-6 flex flex-col xl:flex-row xl:items-center gap-4 text-sm">
@@ -494,6 +584,8 @@
                     <select name="rol" class="w-full px-3 py-2 border rounded-lg mt-1"><option>Operario</option><option>Supervisor</option><option>Administrador</option></select></label>
                 <label class="flex gap-2 items-start" id="acceso_inv"><input type="radio" name="metodo" value="invitacion" class="mt-1">
                     <span><strong>Enviar invitación por correo</strong> a <span id="acceso_email"></span></span></label>
+                <label class="flex gap-2 items-start"><input type="radio" name="metodo" value="enlace" class="mt-1" id="acceso_enlace">
+                    <span><strong>Generar enlace para compartir por WhatsApp</strong> (crea su propia contraseña; sirve si no tiene correo)</span></label>
                 <label class="flex gap-2 items-start"><input type="radio" name="metodo" value="temporal" class="mt-1" id="acceso_temp">
                     <span><strong>Generar contraseña temporal</strong> (deberá cambiarla al ingresar)</span></label>
                 <p class="text-xs text-gray-500">La contraseña anterior deja de servir de inmediato.</p>
@@ -509,6 +601,13 @@
     <datalist id="cargos">{% regroup empleados|dictsort:"cargo_operativo" by cargo_operativo as grupos %}{% for g in grupos %}<option value="{{ g.grouper }}">{% endfor %}</datalist>
 
     <script>
+        function copiarEnlace(boton) {
+            const texto = document.getElementById('enlaceActivacion').textContent.trim();
+            const listo = () => { boton.textContent = 'Enlace copiado'; setTimeout(() => boton.textContent = 'Copiar enlace', 2000); };
+            if (navigator.clipboard && window.isSecureContext) { navigator.clipboard.writeText(texto).then(listo); return; }
+            const area = document.createElement('textarea'); area.value = texto; document.body.appendChild(area);
+            area.select(); try { document.execCommand('copy'); listo(); } catch (e) {} area.remove();  // sin HTTPS
+        }
         function abrir(id) { document.getElementById(id).classList.remove('hidden'); }
         function cerrar(id) { document.getElementById(id).classList.add('hidden'); }
         function abrirEditar(d) {
@@ -523,7 +622,7 @@
             acceso_rol.style.display = d.cuenta ? 'none' : '';
             acceso_email.textContent = d.email || '';
             acceso_inv.style.display = d.email ? '' : 'none';
-            (d.email ? acceso_inv.querySelector('input') : acceso_temp).checked = true;
+            (d.email ? acceso_inv.querySelector('input') : acceso_enlace).checked = true;
             abrir('modalAcceso');
         }
         // Vista previa del diseño: mismos cálculos de contraste que el servidor (aproximados)
@@ -587,7 +686,7 @@
             previa.classList.toggle('dark-previa', dModo.value === 'oscuro');
             pinta();
         })();
-        document.addEventListener('keydown', e => { if (e.key === 'Escape') ['modalCrear', 'modalEditar', 'modalAcceso', 'modalImportar'].forEach(cerrar); });
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') ['modalCrear', 'modalEditar', 'modalAcceso', 'modalImportar', 'modalTurno', 'modalRegla'].forEach(id => document.getElementById(id) && cerrar(id)); });
         document.querySelector('#modalCrear [aria-invalid="true"]')?.focus();
     </script>
 </body>

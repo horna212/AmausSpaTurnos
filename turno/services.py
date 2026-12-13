@@ -530,3 +530,56 @@ def actualizar_regla(usuario, regla, valor, fuente=None):
     regla.save()
     registrar(usuario, 'EDITAR_REGLA', anterior, {'codigo': regla.codigo, 'valor': str(regla.valor), 'fuente': regla.fuente})
     return regla
+
+
+# ----------------------------------------------------------------------------- comunicados con confirmación de lectura
+def destinatarios_comunicado(sucursal='', cargo=''):
+    """Usuarios activos de los colaboradores activos de la sucursal y el cargo indicados (vacío = todos)."""
+    qs = Empleado.objects.filter(estado_activo=True, usuario__isnull=False, usuario__is_active=True)
+    if sucursal:
+        qs = qs.filter(sucursal=sucursal)
+    if cargo:
+        qs = qs.filter(cargo_operativo=cargo)
+    return [e.usuario for e in qs.select_related('usuario')]
+
+
+def crear_comunicado(autor, titulo, mensaje, sucursal='', cargo='', por_correo=False, url_base=''):
+    from django.conf import settings
+    from django.core.mail import get_connection, send_mail
+    from .models import Comunicado, LecturaComunicado
+    titulo, mensaje = ' '.join((titulo or '').split()), (mensaje or '').strip()
+    if not titulo or len(titulo) > 120:
+        raise ErrorNegocio('El título es obligatorio (máximo 120 caracteres).', 'VALIDACION')
+    if not mensaje or len(mensaje) > 2000:
+        raise ErrorNegocio('El mensaje es obligatorio (máximo 2.000 caracteres).', 'VALIDACION')
+    sucursal, cargo = (sucursal or '').strip()[:60], (cargo or '').strip()[:60]
+    usuarios = [u for u in destinatarios_comunicado(sucursal, cargo) if u.pk != autor.pk]
+    if not usuarios:
+        raise ErrorNegocio('No hay colaboradores activos con cuenta en ese grupo.', 'VALIDACION')
+    with transaction.atomic():
+        c = Comunicado.objects.create(autor=autor, titulo=titulo, mensaje=mensaje, sucursal=sucursal, cargo=cargo,
+                                      por_correo=bool(por_correo))
+        LecturaComunicado.objects.bulk_create([LecturaComunicado(comunicado=c, usuario=u) for u in usuarios])
+        notificar(usuarios, f'Comunicado: {titulo}', 'Léelo y confirma que lo recibiste.', f'/comunicados/{c.pk}/')
+        registrar(autor, 'ENVIAR_COMUNICADO', None, {'titulo': titulo, 'destino': c.destino, 'destinatarios': len(usuarios)})
+    if por_correo:  # fuera de la transacción: un correo caído no impide el comunicado
+        conexion = get_connection(fail_silently=True)
+        firma = autor.get_full_name() or autor.username
+        for u in usuarios:
+            if u.email:
+                send_mail(f'Comunicado: {titulo}', f'{mensaje}\n\n— {firma}\n\nConfirma que lo leíste en la plataforma: '
+                          f'{url_base.rstrip("/")}/comunicados/{c.pk}/', settings.DEFAULT_FROM_EMAIL, [u.email],
+                          connection=conexion, fail_silently=True)
+    return c
+
+
+def confirmar_comunicado(usuario, comunicado):
+    from .models import LecturaComunicado
+    lectura = LecturaComunicado.objects.filter(comunicado=comunicado, usuario=usuario).first()
+    if lectura is None:
+        raise ErrorNegocio('Este comunicado no está dirigido a usted.', 'PERMISO')
+    if lectura.confirmado is None:
+        lectura.confirmado = timezone.now()
+        lectura.save(update_fields=['confirmado'])
+        registrar(usuario, 'CONFIRMAR_COMUNICADO', None, {'titulo': comunicado.titulo})
+    return lectura

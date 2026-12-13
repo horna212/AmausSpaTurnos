@@ -1,7 +1,7 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import api, views, views_cuenta
+from . import api, views, views_comunicados, views_cuenta
 
 urlpatterns = [
     path('login/', views.LoginConBloqueo.as_view(), name='login'),
@@ -22,6 +22,9 @@ urlpatterns = [
     path('administrador/colaboradores/plantilla.xlsx', views.plantilla_importacion, name='plantilla-importacion'),
     path('administrador/disenos/', views.disenos_marca, name='disenos-marca'),
     path('administrador/disenos/<int:pk>/exportar/', views.exportar_diseno, name='exportar-diseno'),
+    path('comunicados/', views_comunicados.comunicados, name='comunicados'),
+    path('comunicados/<int:pk>/', views_comunicados.comunicado, name='comunicado'),
+    path('comunicados/<int:pk>/confirmar/', views_comunicados.confirmar_comunicado, name='confirmar-comunicado'),
     # cuenta del usuario
     path('perfil/', views_cuenta.perfil, name='perfil'),
     path('perfil/clave/', views_cuenta.cambiar_clave, name='cambiar-clave'),

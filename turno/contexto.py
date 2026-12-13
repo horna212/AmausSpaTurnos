@@ -16,6 +16,14 @@ def _marca():
             'tema_forzado': m.modo if m and m.modo != 'libre' else ''}
 
 
+def _comunicados_pendientes(user):
+    from django.db import DatabaseError
+    try:
+        return user.lecturas_comunicados.filter(confirmado__isnull=True).count()
+    except DatabaseError:  # base de datos sin la migración de comunicados
+        return 0
+
+
 def interfaz_usuario(request):
     user = getattr(request, 'user', None)
     if user is None or not user.is_authenticated:
@@ -35,5 +43,6 @@ def interfaz_usuario(request):
         # perfil y avisos usan el mismo marco que el resto de la vista del rol: menú lateral o app de celular
         'plantilla_base': 'turno/base_panel.html' if jefatura else 'turno/base_movil.html',
         'permutas_por_responder': por_responder,
+        'comunicados_pendientes': _comunicados_pendientes(user),
         **_marca(),
     }
