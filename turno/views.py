@@ -5,9 +5,11 @@ from django.contrib import messages
 from django.contrib.auth import views as auth_views
 from django.contrib.auth.decorators import login_required
 from django.contrib.auth.models import Group, User
+from django.core.exceptions import PermissionDenied
 from django.db import IntegrityError, transaction
 from django.http import HttpResponse
 from django.shortcuts import get_object_or_404, redirect, render
+from django.urls import reverse
 from django.utils import timezone
 from django.utils.dateparse import parse_date
 
@@ -306,6 +308,27 @@ def _guardar_colaborador(request, form):
     return colaborador
 
 
+def _contexto_catalogo():
+    """Datos de la vista «Turnos y reglas», compartida por el administrador y el supervisor."""
+    ctx = {}
+    ctx['catalogo'] = TurnoCatalogo.objects.all()
+    unidades = {'DOTACION_MIN_DIA': 'personas', 'DOMINGOS_LIBRES_MES': 'domingos'}
+    cambios = {}
+    for b in BitacoraAuditoria.objects.filter(accion_realizada='EDITAR_REGLA').order_by('-marca_temporal_utc')[:200]:
+        codigo = (b.valor_nuevo or {}).get('codigo')
+        if codigo and codigo not in cambios:
+            cambios[codigo] = b
+    nombres = {u.username: (u.get_full_name() or u.username)
+               for u in User.objects.filter(username__in=[b.id_usuario for b in cambios.values()])}
+    ctx['reglas'] = [{'r': r, 'limites': S.LIMITES_REGLAS.get(r.codigo, (0, 999, False)),
+                      'unidad': unidades.get(r.codigo, 'h'),
+                      'cambio': cambios.get(r.codigo), 'autor': nombres.get(getattr(cambios.get(r.codigo), 'id_usuario', ''), '')}
+                     for r in ReglaNormativa.objects.order_by('codigo')]
+    ctx['tope_diario'] = float(S.MotorReglasDT.regla('TOPE_DIARIO_HORAS'))
+    ctx['en_uso'] = set(AsignacionTurno.objects.values_list('turno_id', flat=True).distinct())
+    return ctx
+
+
 @rol_requerido('Administrador')
 def panel_administrador(request):
     accion = request.POST.get('action') if request.method == 'POST' else None
@@ -351,21 +374,7 @@ def panel_administrador(request):
            'importacion': request.session.get('importacion'),
            'importacion_resultado': request.session.pop('importacion_resultado', None)}
     if vista == 'catalogo':
-        ctx['catalogo'] = TurnoCatalogo.objects.all()
-        unidades = {'DOTACION_MIN_DIA': 'personas', 'DOMINGOS_LIBRES_MES': 'domingos'}
-        cambios = {}
-        for b in BitacoraAuditoria.objects.filter(accion_realizada='EDITAR_REGLA').order_by('-marca_temporal_utc')[:200]:
-            codigo = (b.valor_nuevo or {}).get('codigo')
-            if codigo and codigo not in cambios:
-                cambios[codigo] = b
-        nombres = {u.username: (u.get_full_name() or u.username)
-                   for u in User.objects.filter(username__in=[b.id_usuario for b in cambios.values()])}
-        ctx['reglas'] = [{'r': r, 'limites': S.LIMITES_REGLAS.get(r.codigo, (0, 999, False)),
-                          'unidad': unidades.get(r.codigo, 'h'),
-                          'cambio': cambios.get(r.codigo), 'autor': nombres.get(getattr(cambios.get(r.codigo), 'id_usuario', ''), '')}
-                         for r in ReglaNormativa.objects.order_by('codigo')]
-        ctx['tope_diario'] = float(S.MotorReglasDT.regla('TOPE_DIARIO_HORAS'))
-        ctx['en_uso'] = set(AsignacionTurno.objects.values_list('turno_id', flat=True).distinct())
+        ctx.update(_contexto_catalogo())
     elif vista == 'apariencia':
         from .models import Marca
         from . import marcas as MK
@@ -406,11 +415,23 @@ def panel_administrador(request):
     return render(request, 'turno/admin_dashboard.html', ctx)
 
 
-@rol_requerido('Administrador')
+@rol_requerido('Supervisor', 'Administrador')
+def catalogo_supervisor(request):
+    """El supervisor ve el catálogo de turnos (que puede editar y desactivar) y las reglas normativas (solo lectura)."""
+    if tiene_rol(request.user, 'Administrador'):
+        return redirect('/administrador/?vista=catalogo')
+    return render(request, 'turno/catalogo_supervisor.html', _contexto_catalogo())
+
+
+@rol_requerido('Administrador', 'Supervisor')
 def catalogo_turnos(request):
-    """Alta, edición, desactivación y eliminación de turnos del catálogo sin entrar a /admin."""
+    """Alta, edición y desactivación de turnos del catálogo sin entrar a /admin. Solo el administrador elimina."""
+    es_admin = tiene_rol(request.user, 'Administrador')
+    volver = '/administrador/?vista=catalogo' if es_admin else reverse('catalogo-supervisor')
     if request.method == 'POST':
         action = request.POST.get('action')
+        if action == 'eliminar' and not es_admin:
+            raise PermissionDenied('Solo el administrador puede eliminar turnos del catálogo; puede desactivarlo.')
         turno = None
         if request.POST.get('id_turno'):
             turno = get_object_or_404(TurnoCatalogo, pk=request.POST.get('id_turno'))
@@ -426,7 +447,7 @@ def catalogo_turnos(request):
                 messages.success(request, 'Turno eliminado.')
         except S.ErrorNegocio as e:
             messages.error(request, e.mensaje)
-    return redirect('/administrador/?vista=catalogo')
+    return redirect(volver)
 
 
 @rol_requerido('Administrador')

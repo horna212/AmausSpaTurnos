@@ -14,6 +14,7 @@ urlpatterns = [
     path('permutas/<uuid:pk>/resolver/', views.resolver_permuta, name='resolver-permuta'),
     path('supervisor/', views.panel_supervisor, name='panel-supervisor'),
     path('supervisor/inicio/', views.inicio_supervisor, name='inicio-supervisor'),
+    path('supervisor/turnos-y-reglas/', views.catalogo_supervisor, name='catalogo-supervisor'),
     path('reportes/turnos.csv', views.exportar_csv, name='exportar-csv'),
     path('administrador/', views.panel_administrador, name='panel-administrador'),
     path('administrador/turnos/', views.catalogo_turnos, name='catalogo-turnos'),

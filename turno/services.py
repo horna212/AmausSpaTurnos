@@ -529,6 +529,12 @@ def actualizar_regla(usuario, regla, valor, fuente=None):
         regla.fuente = fuente.strip()[:200]
     regla.save()
     registrar(usuario, 'EDITAR_REGLA', anterior, {'codigo': regla.codigo, 'valor': str(regla.valor), 'fuente': regla.fuente})
+    if Decimal(anterior['valor']) != regla.valor:
+        num = lambda d: f'{d.normalize():f}'.replace('.', ',')
+        supervisores = usuarios_con_rol('Supervisor')
+        notificar(supervisores, 'Cambió una regla normativa',
+                  f'{regla.descripcion}: de {num(Decimal(anterior["valor"]))} a {num(regla.valor)}. '
+                  'Se aplica desde la siguiente asignación.', '/supervisor/turnos-y-reglas/#reglas')
     return regla
 
 

@@ -88,7 +88,7 @@
         {% if not empleados %}
         <p class="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, esta sucursal necesita al menos un colaborador activo.</p>
         {% elif not catalogo %}
-        <p class="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, agrega al menos un horario en «Turnos y reglas».</p>
+        <p class="mb-3 rounded-lg bg-amber-50 p-3 text-sm text-amber-900">Para asignar turnos, agrega al menos un horario en <a href="{% url 'catalogo-supervisor' %}" class="font-semibold underline">Turnos y reglas</a>.</p>
         {% endif %}
         <div id="aviso" class="hidden mb-3 p-3 rounded text-sm" role="status"></div>
 

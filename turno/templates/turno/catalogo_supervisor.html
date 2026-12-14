@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Amaus Turnos | Turnos y reglas</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    {% include 'turno/_tema_head.html' %}
+</head>
+<body class="bg-gray-100 text-gray-800 font-sans antialiased flex h-screen overflow-hidden relative">
+{% include 'turno/_barra.html' with activo='catalogo' %}
+<main class="flex-1 min-w-0 flex flex-col h-screen overflow-y-auto">
+    <header class="bg-blue-900 text-white shadow-md p-4 lg:px-8 flex gap-2 items-start justify-between sticky top-0 z-10">
+        <div class="flex gap-2 items-start">{% include 'turno/_boton_menu.html' %}
+            <div><h2 class="text-xl font-semibold">Turnos y reglas</h2>
+            <p class="text-sm text-blue-200">Los cambios en los turnos se aplican a las asignaciones nuevas y quedan registrados en el historial de auditoría.</p></div></div>
+        <div class="flex md:hidden">{% include 'turno/_menu_usuario.html' %}</div>
+    </header>
+    <div class="p-4 md:p-6 lg:p-8">
+        {% for message in messages %}
+        <div class="mb-4 p-4 rounded-lg text-sm {% if message.tags == 'success' %}bg-green-100 text-green-800 border-l-4 border-green-500{% else %}bg-red-100 text-red-800 border-l-4 border-red-500{% endif %}">{{ message }}</div>
+        {% endfor %}
+        {% include 'turno/_catalogo.html' with es_admin=False %}
+    </div>
+</main>
+<script>
+    function abrir(id) { document.getElementById(id).classList.remove('hidden'); }
+    function cerrar(id) { document.getElementById(id).classList.add('hidden'); }
+</script>
+</body>
+</html>

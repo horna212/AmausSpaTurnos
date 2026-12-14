@@ -166,10 +166,10 @@ def test_editar_regla_con_limites_y_auditoria(client, administrador):
     assert regla.valor == 40  # fuera de rango: no se guarda
 
 
-@pytest.mark.parametrize('url', ['/administrador/turnos/', '/administrador/reglas/1/'])
-def test_solo_el_administrador_edita_turnos_y_reglas(client, supervisor, url):
+def test_solo_el_administrador_edita_reglas(client, supervisor):
+    # el catálogo de turnos lo puede editar el supervisor (ver test_catalogo_supervisor.py)
     client.force_login(supervisor)
-    assert client.post(url, {'action': 'crear'}).status_code == 403
+    assert client.post('/administrador/reglas/1/', {'valor': '30'}).status_code == 403
 
 
 # ----------------------------------------------------------------------------- perfil y buzón
