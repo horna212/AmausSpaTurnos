@@ -102,7 +102,10 @@ SESSION_COOKIE_HTTPONLY = True
 CSRF_COOKIE_HTTPONLY = False  # el JavaScript de la grilla lee el token CSRF
 
 # Invitaciones por correo: el enlace para definir la contraseña vence a las 72 horas y sirve una sola vez
-PASSWORD_RESET_TIMEOUT = 72 * 3600
+PASSWORD_RESET_TIMEOUT = 72 * 3600  # enlaces de invitación
+RECUPERACION_MINUTOS = 30  # enlaces de «¿Olvidaste tu contraseña?»
+# Verificación en dos pasos obligatoria para Administrador y Supervisor (OWASP ASVS V2, NIST SP 800-63B)
+DOBLE_FACTOR_OBLIGATORIO = env_bool('DOBLE_FACTOR_OBLIGATORIO', True)
 EMAIL_BACKEND = os.environ.get('EMAIL_BACKEND', 'django.core.mail.backends.console.EmailBackend')
 EMAIL_HOST = os.environ.get('EMAIL_HOST', 'localhost')
 EMAIL_PORT = int(os.environ.get('EMAIL_PORT', '587'))

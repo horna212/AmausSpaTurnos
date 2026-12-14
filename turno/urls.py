@@ -1,11 +1,14 @@
 from django.contrib.auth import views as auth_views
 from django.urls import path
 
-from . import api, views, views_comunicados, views_cuenta
+from . import api, views, views_comunicados, views_cuenta, views_seguridad
 
 urlpatterns = [
     path('login/', views.LoginConBloqueo.as_view(), name='login'),
     path('logout/', auth_views.LogoutView.as_view(), name='logout'),
+    path('login/verificar/', views_seguridad.verificar_2fa, name='verificar-2fa'),
+    path('recuperar/', views_seguridad.recuperar_clave, name='recuperar-clave'),
+    path('recuperar/<uidb64>/<token>/', views_seguridad.restablecer_clave, name='restablecer-clave'),
     path('', views.inicio, name='inicio'),
     path('sw.js', views.service_worker, name='service-worker'),
     path('portal/', views.portal_movil, name='portal-movil'),
@@ -29,6 +32,7 @@ urlpatterns = [
     # cuenta del usuario
     path('perfil/', views_cuenta.perfil, name='perfil'),
     path('perfil/clave/', views_cuenta.cambiar_clave, name='cambiar-clave'),
+    path('perfil/doble-factor/', views_seguridad.doble_factor, name='doble-factor'),
     path('activar/<uidb64>/<token>/', views_cuenta.activar_cuenta, name='activar-cuenta'),
     path('notificaciones/', views_cuenta.notificaciones, name='notificaciones'),
     path('notificaciones/<int:pk>/', views_cuenta.abrir_notificacion, name='abrir-notificacion'),

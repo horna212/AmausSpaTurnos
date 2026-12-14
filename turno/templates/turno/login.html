@@ -21,6 +21,7 @@
             <h2 class="text-xl font-semibold text-gray-700 text-center mb-6">Iniciar Sesión</h2>
             <form method="POST" action="{% url 'login' %}">
                 {% csrf_token %}
+                {% for m in messages %}<div class="mb-4 p-3 rounded-lg text-sm {% if m.tags == 'error' %}bg-red-50 text-red-700{% elif m.tags == 'success' %}bg-green-50 text-green-800{% else %}bg-blue-50 text-blue-800{% endif %}">{{ m }}</div>{% endfor %}
                 {% if bloqueado %}
                 <div class="bg-red-50 border-l-4 border-red-600 p-4 mb-6 rounded">
                     <p class="text-red-800 text-sm font-semibold">Cuenta bloqueada temporalmente.</p>
@@ -47,6 +48,7 @@
                 <button type="submit" class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-4 rounded-lg shadow transition duration-200">
                     Ingresar
                 </button>
+                <p class="mt-4 text-center text-sm"><a href="{% url 'recuperar-clave' %}" class="text-blue-600 hover:underline">¿Olvidaste tu contraseña?</a></p>
             </form>
         </div>
     </div>

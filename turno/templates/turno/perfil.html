@@ -37,6 +37,7 @@
 
 <section class="bg-white rounded-xl shadow-sm border text-sm mb-4">
     <a href="{% url 'cambiar-clave' %}" class="flex justify-between items-center p-4 rounded-xl transition-colors hover:bg-gray-50"><span class="inline-flex items-center gap-2">{% include 'turno/_icono.html' with nombre='llave' clase='w-5 h-5 text-gray-500' %} Cambiar contraseña</span><span class="text-gray-500">›</span></a>
+    <a href="{% url 'doble-factor' %}" class="flex justify-between items-center p-4 rounded-xl transition-colors hover:bg-gray-50"><span class="inline-flex items-center gap-2">{% include 'turno/_icono.html' with nombre='llave' clase='w-5 h-5 text-gray-500' %} Verificación en dos pasos</span><span class="text-gray-500">{% if user.doble_factor.activo %}<span class="text-green-700 text-sm">Activada</span>{% else %}<span class="text-sm">Desactivada</span>{% endif %} ›</span></a>
 </section>
 
 <form method="post" action="{% url 'logout' %}">{% csrf_token %}

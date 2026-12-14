@@ -41,15 +41,23 @@ def perfil(request):
 def cambiar_clave(request):
     p = S.perfil_de(request.user)
     form = _estilo_formulario(PasswordChangeForm(request.user, request.POST or None))
-    if request.method == 'POST' and form.is_valid():
+    from . import doble_factor as DF
+    pide_codigo = bool(DF.activo(request.user))
+    error_codigo = None
+    if request.method == 'POST' and pide_codigo and not DF.verificar(request.user, request.POST.get('codigo')):
+        error_codigo = 'El código de la app o de respaldo no es correcto.'
+    elif request.method == 'POST' and form.is_valid():
         user = form.save()
         update_session_auth_hash(request, user)  # mantiene la sesión abierta tras el cambio
         p.debe_cambiar_clave = False
         p.save(update_fields=['debe_cambiar_clave'])
         S.registrar(user, 'CAMBIAR_CLAVE')
+        from .views_seguridad import avisar_cambio_clave
+        avisar_cambio_clave(user)
         messages.success(request, 'Contraseña actualizada.')
         return redirect(destino_por_rol(user))
     return render(request, 'turno/cambiar_clave.html', {'form': form, 'obligatorio': p.debe_cambiar_clave,
+                                                        'pide_codigo': pide_codigo, 'error_codigo': error_codigo,
                                                         'inicio_url': destino_por_rol(request.user)})
 
 

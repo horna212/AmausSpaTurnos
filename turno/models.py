@@ -152,6 +152,19 @@ class PerfilUsuario(models.Model):
         return f'Perfil de {self.usuario.username}'
 
 
+class DobleFactor(models.Model):
+    """Verificación en dos pasos: secreto TOTP (RFC 6238, app autenticadora) y códigos de respaldo de un solo uso."""
+    usuario = models.OneToOneField(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='doble_factor')
+    secreto = models.CharField(max_length=64)
+    activo = models.BooleanField(default=False)
+    ultimo_paso = models.BigIntegerField(default=0)  # impide reutilizar un código que ya se aceptó
+    codigos_respaldo = models.JSONField(default=list, blank=True)  # SHA-256 de los códigos aún no usados
+    activado = models.DateTimeField(null=True, blank=True)
+
+    def __str__(self):
+        return f'Doble factor de {self.usuario.username}'
+
+
 class Notificacion(models.Model):
     """Buzón de avisos dentro de la plataforma (publicación de la malla, permutas, cambios de turno)."""
     usuario = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name='notificaciones')

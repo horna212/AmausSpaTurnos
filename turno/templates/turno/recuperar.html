@@ -1,0 +1,20 @@
+{% extends 'turno/base_publica.html' %}
+{% block titulo %}Recuperar contraseña{% endblock %}
+{% block contenido %}
+<div class="max-w-sm mx-auto mt-6">
+<h1 class="text-xl font-semibold mb-1">Recuperar contraseña</h1>
+{% if enviado %}
+<div class="bg-white rounded-xl shadow-sm border p-4 text-sm space-y-3" role="status">
+    <p>Si los datos corresponden a una cuenta con correo registrado, te enviamos un enlace para crear una contraseña nueva. Vence en {{ minutos }} minutos y sirve una sola vez.</p>
+    <p class="text-gray-600">Revisa también la carpeta de spam. Si tu cuenta no tiene correo, pide a RR. HH. una contraseña temporal.</p>
+</div>
+{% else %}
+<p class="text-sm text-gray-600 mb-4">Escribe tu RUT o tu correo. Te enviaremos un enlace para crear una contraseña nueva.</p>
+<form method="post" class="bg-white rounded-xl shadow-sm border p-4 space-y-4 text-sm">{% csrf_token %}
+    <label class="block">RUT o correo<input name="identificador" required autofocus autocomplete="username" class="w-full px-3 py-2 border rounded-lg mt-1" placeholder="Ej: 12345678-9"></label>
+    <button class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg">Enviar enlace</button>
+</form>
+{% endif %}
+<p class="mt-4 text-center text-sm"><a href="{% url 'login' %}" class="text-blue-600 hover:underline">Volver al inicio de sesión</a></p>
+</div>
+{% endblock %}

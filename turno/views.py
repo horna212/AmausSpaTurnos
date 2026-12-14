@@ -55,8 +55,13 @@ class LoginConBloqueo(auth_views.LoginView):
             restantes=MAX_INTENTOS - reg.intentos_fallidos if not bloqueado else 0))
 
     def form_valid(self, form):
-        IntentoAcceso.objects.filter(usuario=form.get_user().username.lower()).update(
+        user = form.get_user()
+        IntentoAcceso.objects.filter(usuario=user.username.lower()).update(
             intentos_fallidos=0, bloqueado_hasta=None)
+        from . import doble_factor as DF
+        if DF.activo(user):  # contraseña correcta: falta el segundo factor antes de abrir la sesión
+            from .views_seguridad import iniciar_verificacion
+            return iniciar_verificacion(self.request, user, self.get_redirect_url())
         return super().form_valid(form)
 
     def get_success_url(self):

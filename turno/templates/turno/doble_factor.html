@@ -1,0 +1,61 @@
+{% extends 'turno/base_cuenta.html' %}
+{% block titulo %}Verificación en dos pasos{% endblock %}
+{% block contenido %}
+<h1 class="text-xl font-semibold mb-2">Verificación en dos pasos</h1>
+{% if codigos %}
+<section class="bg-white rounded-xl shadow-sm border p-4 space-y-3 text-sm mb-4" aria-labelledby="titCodigos">
+    <h2 id="titCodigos" class="font-semibold text-base">Tus códigos de respaldo</h2>
+    <p class="p-3 rounded-lg bg-yellow-50 text-yellow-800 border-l-4 border-yellow-500">Guárdalos ahora en un lugar seguro (impresos o en un gestor de contraseñas): <strong>no se volverán a mostrar</strong>. Cada uno sirve una sola vez si pierdes tu teléfono.</p>
+    <ul id="listaCodigos" class="grid grid-cols-2 gap-2 font-mono text-base">{% for c in codigos %}<li class="px-3 py-2 bg-gray-50 border rounded-lg text-center">{{ c }}</li>{% endfor %}</ul>
+    <div class="flex flex-wrap gap-2">
+        <button type="button" onclick="navigator.clipboard.writeText([...document.querySelectorAll('#listaCodigos li')].map(l => l.textContent).join('\n')); this.textContent='Copiados'" class="px-4 py-2 border rounded-lg hover:bg-gray-50">Copiar</button>
+        <button type="button" onclick="window.print()" class="px-4 py-2 border rounded-lg hover:bg-gray-50">Imprimir</button>
+        <a href="{% url inicio_url %}" class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg ml-auto">Ya los guardé, continuar</a>
+    </div>
+</section>
+{% endif %}
+
+{% if df %}
+<section class="bg-white rounded-xl shadow-sm border p-4 space-y-2 text-sm mb-4">
+    <p class="font-semibold text-green-700">● Activada desde el {{ df.activado|date:"d/m/Y" }}</p>
+    <p class="text-gray-600">Cada vez que ingreses, después de la contraseña te pediremos el código de tu app. También se pide al cambiar o recuperar la contraseña. Te quedan <strong>{{ quedan }}</strong> código{{ quedan|pluralize }} de respaldo.</p>
+</section>
+<form method="post" class="bg-white rounded-xl shadow-sm border p-4 space-y-3 text-sm mb-4">{% csrf_token %}
+    <h2 class="font-semibold text-base">Generar códigos de respaldo nuevos</h2>
+    <p class="text-gray-600">Los anteriores dejarán de servir. Confirma con el código actual de tu app.</p>
+    <input type="hidden" name="action" value="codigos">
+    <div class="flex gap-2"><input name="codigo" required inputmode="numeric" maxlength="12" autocomplete="one-time-code" class="flex-1 px-3 py-2 border rounded-lg" placeholder="Código de 6 dígitos" aria-label="Código de la app">
+    <button class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Generar</button></div>
+</form>
+{% if not obligatorio %}
+<form method="post" class="bg-white rounded-xl shadow-sm border p-4 space-y-3 text-sm">{% csrf_token %}
+    <h2 class="font-semibold text-base">Desactivar</h2>
+    <input type="hidden" name="action" value="desactivar">
+    <label class="block">Contraseña<input type="password" name="password" required autocomplete="current-password" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+    <label class="block">Código de la app<input name="codigo" required maxlength="12" autocomplete="one-time-code" class="w-full px-3 py-2 border rounded-lg mt-1"></label>
+    <button class="px-4 py-2 text-red-600 border border-red-300 rounded-lg hover:bg-red-50">Desactivar verificación</button>
+</form>
+{% endif %}
+{% else %}
+{% if obligatorio %}<p class="mb-4 p-3 rounded-lg text-sm bg-yellow-50 text-yellow-800 border-l-4 border-yellow-500">Tu rol tiene acceso a datos de todo el personal, por eso la verificación en dos pasos es obligatoria. Configúrala para continuar.</p>{% endif %}
+<ol class="bg-white rounded-xl shadow-sm border p-4 space-y-4 text-sm list-decimal list-inside">
+    <li>Instala en tu teléfono una app autenticadora, por ejemplo <strong>Google Authenticator</strong> o <strong>Microsoft Authenticator</strong>.</li>
+    <li>En la app, elige «Agregar cuenta» y escanea este código QR:
+        <div id="qr" class="my-3 w-48 h-48 mx-auto bg-white p-2 border rounded-lg flex items-center justify-center text-xs text-gray-400">Cargando QR…</div>
+        <p class="text-gray-600">¿No puedes escanearlo? Ingresa esta clave a mano (tipo «basada en tiempo»):</p>
+        <p class="mt-1 font-mono text-base break-all select-all bg-gray-50 border rounded-lg p-2">{{ secreto_grupos }}</p></li>
+    <li>Escribe el código de 6 dígitos que muestra la app:
+        <form method="post" class="mt-2 flex gap-2">{% csrf_token %}<input type="hidden" name="action" value="activar">
+            <input name="codigo" required inputmode="numeric" maxlength="6" autocomplete="one-time-code" class="flex-1 px-3 py-2 border rounded-lg text-center tracking-widest" placeholder="000000" aria-label="Código de 6 dígitos">
+            <button class="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg">Activar</button></form></li>
+</ol>
+{{ uri|json_script:"uri-2fa" }}
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<script>
+    try {
+        const qr = qrcode(0, 'M'); qr.addData(JSON.parse(document.getElementById('uri-2fa').textContent)); qr.make();
+        document.getElementById('qr').innerHTML = qr.createSvgTag({cellSize: 4, margin: 2, scalable: true});
+    } catch (e) { document.getElementById('qr').textContent = 'No se pudo dibujar el QR: usa la clave de abajo.'; }
+</script>
+{% endif %}
+{% endblock %}

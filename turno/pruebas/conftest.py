@@ -64,3 +64,9 @@ def administrador(db):
 def cliente_supervisor(client, supervisor):
     client.force_login(supervisor)
     return client
+
+
+@pytest.fixture(autouse=True)
+def _doble_factor_opcional(settings):
+    """Las pruebas anteriores entran con force_login; la obligatoriedad se prueba en test_seguridad_cuentas.py."""
+    settings.DOBLE_FACTOR_OBLIGATORIO = False

@@ -1,0 +1,29 @@
+{% extends 'turno/base_publica.html' %}
+{% block titulo %}Nueva contraseña{% endblock %}
+{% block contenido %}
+<div class="max-w-sm mx-auto mt-6">
+{% if invalido %}
+<div class="bg-white rounded-xl shadow-sm border p-6 text-center">
+    <h1 class="text-xl font-semibold mb-2">El enlace no es válido</h1>
+    <p class="text-sm text-gray-600">El enlace ya se usó o venció (dura {{ minutos }} minutos). Puedes pedir uno nuevo.</p>
+    <a href="{% url 'recuperar-clave' %}" class="inline-block mt-4 text-blue-600 hover:underline">Pedir un enlace nuevo</a>
+</div>
+{% else %}
+<h1 class="text-xl font-semibold mb-1">Crea una contraseña nueva</h1>
+<p class="text-sm text-gray-600 mb-4">Cuenta <strong>{{ usuario.username }}</strong>.{% if pide_codigo %} Como tu cuenta tiene verificación en dos pasos, confirma que eres tú con el código de tu app o un código de respaldo.{% endif %}</p>
+<form method="post" class="bg-white rounded-xl shadow-sm border p-4 space-y-4 text-sm">{% csrf_token %}
+    {% if pide_codigo %}
+    <label class="block">Código de verificación
+        <input name="codigo" required autocomplete="one-time-code" maxlength="12" class="w-full px-3 py-2 border rounded-lg mt-1" placeholder="6 dígitos o código de respaldo">
+        {% if error_codigo %}<span class="block text-red-600 mt-1">{{ error_codigo }}</span>{% endif %}</label>
+    {% endif %}
+    {% for campo in form %}
+    <label class="block">{{ campo.label }}{{ campo }}
+        {% for e in campo.errors %}<span class="block text-red-600 mt-1">{{ e }}</span>{% endfor %}</label>
+    {% endfor %}
+    <p class="text-xs text-gray-500">Mínimo 8 caracteres; no puede ser solo números, una contraseña común ni parecida a tu RUT o nombre. Al guardarla se cerrarán tus sesiones abiertas en otros equipos.</p>
+    <button class="w-full py-3 bg-blue-600 hover:bg-blue-700 text-white font-semibold rounded-lg">Guardar contraseña</button>
+</form>
+{% endif %}
+</div>
+{% endblock %}
